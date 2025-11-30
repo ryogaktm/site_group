@@ -176,6 +176,9 @@ function handleAction(e) {
     // UIレイヤー上のクリックは無視
     if (e.target.closest('#editor-ui-layer')) return;
 
+    // 編集中（contentEditable）ならメニューを出さずに終了 ---
+    if (e.target.isContentEditable) return;
+
     e.preventDefault();
     e.stopPropagation();
 

@@ -14,7 +14,13 @@ require_once __DIR__ . '/actions.php';
 
 // 4. 閲覧 (Iframe内表示)
 if ($action === 'view') {
-    // ★ここに追加: ファイルパスの定義
+
+    // キャッシュ無効化ヘッダー
+    header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+    header("Cache-Control: post-check=0, pre-check=0", false);
+    header("Pragma: no-cache");
+
+    // ファイルパスの定義
     $original = "$base_dir/$file";
     $draft = "$original.draft";
     $target = file_exists($draft) ? $draft : $original;

@@ -170,7 +170,7 @@ function showHtmlSidebar() {
     saveBtn.innerText = "変更を適用してリロード";
     saveBtn.style.cssText = "width:100%; padding:10px; background:#2196F3; color:white; border:none; border-radius:4px; font-weight:bold; cursor:pointer;";
     saveBtn.onclick = async () => {
-        if(!confirm("ソースコードを直接編集して保存します。\n画面がリロードされますがよろしいですか？")) return;
+        // if(!confirm("ソースコードを直接編集して保存します。\n画面がリロードされますがよろしいですか？")) return;
         
         saveBtn.innerText = "保存中...";
         saveBtn.disabled = true;
@@ -186,7 +186,9 @@ function showHtmlSidebar() {
 
         try {
             // 親ウィンドウ（index.php）と同じAPIエンドポイントを叩く
-            const res = await fetch('?action=save', {
+            const apiUrl = window.location.pathname + '?action=save';
+
+            const res = await fetch(apiUrl, { // ← '?action=save' から apiUrl に変更
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -196,10 +198,13 @@ function showHtmlSidebar() {
             });
 
             if (!res.ok) throw new Error("保存に失敗しました");
-            
-            // 成功したらリロード
-            window.location.reload();
 
+            // キャッシュ回避してリロード
+            const currentUrl = new URL(window.location.href);
+            currentUrl.searchParams.set('t', Date.now() + '_' + Math.random()); 
+            
+            window.location.href = currentUrl.toString();
+            
         } catch (e) {
             alert("エラー: " + e.message);
             saveBtn.innerText = "変更を適用してリロード";
