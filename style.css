@@ -259,3 +259,16 @@ iframe {
     background-color: #f0f0f0;
 }
 
+/* ドラッグ＆ドロップ用 */
+.folder-name {
+    /* ...既存スタイル... */
+    border: 2px solid transparent; /* 枠線の分を確保 */
+    border-radius: 4px;
+}
+
+/* ファイルをドラッグして乗せた時のスタイル */
+.folder-name.drag-over {
+    background-color: #e3f2fd;
+    border-color: #2196f3;
+    color: #0d47a1;
+}

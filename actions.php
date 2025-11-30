@@ -328,3 +328,57 @@ if ($action === 'download_zip') {
         die("ZIPファイルの生成エラー");
     }
 }
+
+// 15. ファイルアップロード (D&D用)
+if ($action === 'upload_file' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $target_dir_rel = $_POST['dir'] ?? '';
+
+    // パスチェック
+    if (strpos($target_dir_rel, '..') !== false) {
+        header('HTTP/1.1 400 Bad Request');
+        echo json_encode(['msg' => '不正なパスです']);
+        exit;
+    }
+
+    $target_dir = realpath("$base_dir/$target_dir_rel");
+
+    // ディレクトリの存在と安全性の確認
+    if (!$target_dir || strpos($target_dir, $base_dir) !== 0 || !is_dir($target_dir)) {
+        header('HTTP/1.1 400 Bad Request');
+        echo json_encode(['msg' => 'アップロード先フォルダが見つかりません']);
+        exit;
+    }
+
+    $uploaded_count = 0;
+    $errors = [];
+
+    // 複数ファイル対応
+    if (isset($_FILES['files'])) {
+        $files = $_FILES['files'];
+        $count = count($files['name']);
+
+        for ($i = 0; $i < $count; $i++) {
+            if ($files['error'][$i] === UPLOAD_ERR_OK) {
+                $name = basename($files['name'][$i]);
+                $destination = "$target_dir/$name";
+
+                if (move_uploaded_file($files['tmp_name'][$i], $destination)) {
+                    @chmod($destination, 0666);
+                    $uploaded_count++;
+                } else {
+                    $errors[] = "$name の移動に失敗";
+                }
+            } else {
+                $errors[] = "{$files['name'][$i]} のアップロードエラー";
+            }
+        }
+    }
+
+    if ($uploaded_count > 0) {
+        echo json_encode(['msg' => "$uploaded_count 個のファイルをアップロードしました"]);
+    } else {
+        header('HTTP/1.1 500 Internal Server Error');
+        echo json_encode(['msg' => 'アップロードに失敗しました: ' . implode(", ", $errors)]);
+    }
+    exit;
+}

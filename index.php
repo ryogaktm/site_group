@@ -164,7 +164,7 @@ function renderTree($dir, $base, $currentFile, $my_folder)
                 $caretClass = $isOpen ? 'caret-down' : '';
 
                 $html .= '<li class="folder ' . $folderClass . '">';
-                $html .= '<span class="folder-name ' . $caretClass . '" onclick="toggleFolder(this)">📁 ' . htmlspecialchars($item) . '</span>';
+                $html .= '<span class="folder-name ' . $caretClass . ' droppable-folder" data-path="' . htmlspecialchars($rel_path) . '" onclick="toggleFolder(this)">📁 ' . htmlspecialchars($item) . '</span>';
                 $html .= '<ul class="nested ' . $activeClass . '">';
                 $html .= $subHtml;
                 $html .= '</ul>';
@@ -271,7 +271,7 @@ list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file
             if (nested) nested.classList.toggle("active");
         }
 
-        // ファイル表示切り替え
+        // 1 --- ファイル表示切り替え--- 
         function toggleFileView(checkbox) {
             const treeRoot = document.getElementById('file-tree-root');
             if (checkbox.checked) {
@@ -348,7 +348,7 @@ list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file
             }
         }
 
-        // プレビュー（別タブで実際のファイルを開く）
+        //--- 2 --- プレビュー（別タブで実際のファイルを開く）
         function openPreview() {
             // 現在のファイルパス (例: "index.html" や "company/about.html")
             // adminフォルダから見た相対パス "../" を連結する
@@ -356,7 +356,7 @@ list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file
             window.open(url, '_blank');
         }
 
-        // ZIPダウンロード処理
+        // --- 3 --- --- ZIPダウンロード処理--- 
         function downloadZip() {
             if (!confirm("現在編集中のサイトフォルダを丸ごとZIPでダウンロードしますか？\n（adminフォルダや一時ファイルは除外されます）")) return;
 
@@ -445,6 +445,71 @@ list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file
                 iframe.contentWindow.location.reload();
             } catch (err) {
                 alert("処理に失敗しました。");
+            }
+        }
+
+
+        // --- --- 4 --- フォルダへのD&Dアップロード機能 ---
+        // イベントリスナーを設定
+        document.querySelectorAll('.droppable-folder').forEach(el => {
+            el.addEventListener('dragover', handleDragOver);
+            el.addEventListener('dragleave', handleDragLeave);
+            el.addEventListener('drop', handleDrop);
+        });
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            // ドラッグ中の見た目変更
+            this.classList.add('drag-over');
+        }
+
+        function handleDragLeave(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.classList.remove('drag-over');
+        }
+
+        async function handleDrop(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.classList.remove('drag-over');
+
+            const files = e.dataTransfer.files;
+            if (files.length === 0) return;
+
+            const folderPath = this.getAttribute('data-path');
+            if (!confirm(`"${folderPath}" フォルダに ${files.length} 個のファイルをアップロードしますか？`)) return;
+
+            const formData = new FormData();
+            formData.append('dir', folderPath);
+
+            for (let i = 0; i < files.length; i++) {
+                formData.append('files[]', files[i]);
+            }
+
+            try {
+                // アップロード中は少し待機表示
+                this.innerText += " ⏳";
+
+                const res = await fetch('?action=upload_file', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await res.json();
+
+                if (res.ok) {
+                    alert(data.msg);
+                    location.reload(); // リスト更新のためリロード
+                } else {
+                    alert("エラー: " + data.msg);
+                    location.reload(); // 表示を元に戻すため
+                }
+            } catch (err) {
+                alert("アップロード中にエラーが発生しました");
+                console.error(err);
+                location.reload();
             }
         }
     </script>
