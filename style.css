@@ -16,6 +16,10 @@ body {
     flex-direction: column;
 }
 
+#sidebar.wide {
+    width: 400px; /* すべて表示の時の幅 */
+}
+
 #sidebar h2 {
     font-size: 16px;
     padding: 15px;
@@ -86,7 +90,9 @@ ul.file-tree.show-all .file-mod-time {
     color: #888;
     cursor: default;
 }
-
+.file-name-readonly:hover {
+    background-color: #e0e0e0;
+}
 
 #file-list-container {
     flex: 1;

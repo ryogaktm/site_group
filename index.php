@@ -291,12 +291,17 @@ list($treeHtml, $hasRootContent) = renderTree($base_dir, $base_dir, $file, $my_f
             if (nested) nested.classList.toggle("active");
         }
 
+        // 修正: チェックボックスの状態に応じてサイドバーの幅も切り替える
         function toggleFileView(checkbox) {
             const treeRoot = document.getElementById('file-tree-root');
+            const sidebar = document.getElementById('sidebar'); // ★追加
+
             if (checkbox.checked) {
                 treeRoot.classList.add('show-all');
+                sidebar.classList.add('wide'); // ★追加: 幅広モードON
             } else {
                 treeRoot.classList.remove('show-all');
+                sidebar.classList.remove('wide'); // ★追加: 幅広モードOFF
             }
         }
 
