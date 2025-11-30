@@ -192,6 +192,7 @@ list($treeHtml, $hasRootContent) = renderTree($base_dir, $base_dir, $file, $my_f
         <?php if ($action === 'editor' && $file): ?>
             <div id="toolbar">
                 <span id="file-name-display">編集: <?= htmlspecialchars($file) ?></span>
+                <button class="btn-preview" onclick="openPreview()">👁️ プレビュー</button>
                 <button class="btn-save" onclick="saveChanges()">💾 一時保存</button>
                 <button class="btn-diff" onclick="showDiff()">🔍 差分チェック</button>
                 <button class="btn-merge" onclick="doMerge()">✅ 完了(反映)</button>
@@ -291,6 +292,15 @@ list($treeHtml, $hasRootContent) = renderTree($base_dir, $base_dir, $file, $my_f
                 alert('エラーが発生しました');
             }
         }
+
+        // プレビュー（別タブで実際のファイルを開く）
+        function openPreview() {
+            // 現在のファイルパス (例: "index.html" や "company/about.html")
+            // adminフォルダから見た相対パス "../" を連結する
+            const url = '../' + currentFile;
+            window.open(url, '_blank');
+        }
+
 
         // 保存処理
         async function saveChanges() {
