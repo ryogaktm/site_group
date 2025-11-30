@@ -151,7 +151,9 @@ function showHtmlSidebar() {
     const uiLayer = document.getElementById('editor-ui-layer');
     const sidebar = document.createElement('div');
     sidebar.id = 'html-sidebar';
-    sidebar.style.cssText = `position: fixed; top: 40px; right: 0; width: 40%; height: calc(100% - 40px); background: #2d2d2d; border-left: 1px solid #444; box-shadow: -5px 0 15px rgba(0,0,0,0.3); display:flex; flex-direction:column; z-index: 2147483646; pointer-events: auto;`;
+
+    
+    sidebar.style.cssText = `position: fixed; top: 0px; right: 0; width: 40%; height: calc(100% - 40px); background: #2d2d2d; border-left: 1px solid #444; box-shadow: -5px 0 15px rgba(0,0,0,0.3); display:flex; flex-direction:column; z-index: 2147483646; pointer-events: auto;`;
 
     // ヘッダー
     const header = document.createElement('div');

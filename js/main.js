@@ -28,6 +28,8 @@ function addUniqueClass(el) {
     return cls;
 }
 
+let tempScaleStyle = null;
+
 // --- DOMContentLoaded ---
 document.addEventListener('DOMContentLoaded', async () => {
     console.log("Web Editor Mode Active");
@@ -48,6 +50,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // --- Webサイト部分(body)だけを縮小するCSSを注入 ---
     const scaleStyle = document.createElement('style');
+    scaleStyle.id = 'editor-temp-scale-style';
     scaleStyle.innerHTML = `
         /* 背景色 */
         html {
@@ -77,6 +80,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     `;
     document.head.appendChild(scaleStyle);
+    tempScaleStyle = scaleStyle;
     
     // HTML内のCSSを読み取る
     const styleTag = document.getElementById('editor-custom-css');
@@ -106,6 +110,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 3. 保存時の処理（修正: CSSをHTMLに埋め込んで保存する）
 
 window.saveContent = function() {
+
+    // 保存前に一時的なスタイルをDOMから除去
+    if (tempScaleStyle) tempScaleStyle.remove();
+
     // 現在のCSSを取得
     const styleSheet = document.getElementById('editor-custom-css').sheet;
     let cssText = "";
@@ -118,6 +126,10 @@ window.saveContent = function() {
     }
 
     const clone = document.documentElement.cloneNode(true);
+
+    // クローン内の editor-temp-scale-style をIDで探して削除
+    const tempStyleClone = clone.querySelector('#editor-temp-scale-style');
+    if (tempStyleClone) tempStyleClone.remove();
 
     const cloneBody = clone.querySelector('body');
         if (cloneBody) cloneBody.classList.remove('sidebar-open');
@@ -153,6 +165,11 @@ window.saveContent = function() {
             s.remove();
         }
     });
+
+    // 処理後に一時的なスタイルをDOMに戻す
+    if (tempScaleStyle && document.head) {
+        document.head.appendChild(tempScaleStyle);
+    }
 
     // DOCTYPEを付与して返す
     return '<!DOCTYPE html>\n' + clone.outerHTML;
