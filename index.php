@@ -465,18 +465,29 @@ list($treeHtml, $hasRootContent) = renderTree($base_dir, $base_dir, $file, $my_f
 
         // --- D&Dアップロード機能 ---
         function handleDragOver(e) {
+
+            // チェックボックスがOFFなら何もしない（ドロップ禁止）
+            const chk = document.getElementById('toggle-all-files');
+            if (!chk || !chk.checked) return;
+
             e.preventDefault();
             e.stopPropagation();
             this.classList.add('drag-over');
         }
 
         function handleDragLeave(e) {
+            const chk = document.getElementById('toggle-all-files');
+            if (!chk || !chk.checked) return;
+
             e.preventDefault();
             e.stopPropagation();
             this.classList.remove('drag-over');
         }
 
         async function handleDrop(e) {
+            const chk = document.getElementById('toggle-all-files');
+            if (!chk || !chk.checked) return;
+
             e.preventDefault();
             e.stopPropagation();
             this.classList.remove('drag-over');
