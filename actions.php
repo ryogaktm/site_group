@@ -76,17 +76,31 @@ if ($action === 'revert' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-// 7. 削除
+// 7. 削除 (フォルダ対応版)
 if ($action === 'delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $path = $_GET['file'];
     $target = "$base_dir/$path";
-    $draft = "$target.draft";
+
+    // 再帰的に削除する関数
+    function recursiveDelete($dir)
+    {
+        if (!file_exists($dir)) return true;
+        if (!is_dir($dir)) return @unlink($dir);
+
+        foreach (scandir($dir) as $item) {
+            if ($item == '.' || $item == '..') continue;
+            if (!recursiveDelete("$dir/$item")) return false;
+        }
+        return @rmdir($dir);
+    }
 
     if (file_exists($target)) {
-        @chmod($target, 0666); // 権限付与
-        if (@unlink($target)) {
-            if (file_exists($draft)) @unlink($draft);
-            echo json_encode(['msg' => 'ファイルを削除しました']);
+        // ドラフトがあれば先に削除
+        $draft = "$target.draft";
+        if (file_exists($draft)) @unlink($draft);
+
+        if (recursiveDelete($target)) {
+            echo json_encode(['msg' => '削除しました']);
         } else {
             header('HTTP/1.1 500 Internal Server Error');
             echo json_encode(['msg' => '削除に失敗しました']);
@@ -380,5 +394,76 @@ if ($action === 'upload_file' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         header('HTTP/1.1 500 Internal Server Error');
         echo json_encode(['msg' => 'アップロードに失敗しました: ' . implode(", ", $errors)]);
     }
+    exit;
+}
+
+// 16. サイト内ファイルツリー取得 (FTP風表示用)
+if ($action === 'get_file_tree') {
+    $current_file = $_GET['file'] ?? '';
+
+    // 対象となるトップフォルダを特定 (ZIPと同じロジック)
+    if ($current_file) {
+        $parts = explode('/', str_replace('\\', '/', $current_file));
+        $top_folder_name = $parts[0];
+        $target_dir = realpath("$base_dir/$top_folder_name");
+
+        // ルート直下のファイルなら全体を対象、そうでなければそのフォルダのみ
+        if (!is_dir($target_dir)) {
+            $target_dir = $base_dir;
+        }
+    } else {
+        $target_dir = $base_dir;
+    }
+
+    // 再帰的にスキャンする関数
+    function scanDirRecursive($dir, $base_dir, $my_folder)
+    {
+        $items = [];
+        $files = scandir($dir);
+
+        // フォルダ優先でソート
+        $dirs = [];
+        $others = [];
+        foreach ($files as $f) {
+            if ($f === '.' || $f === '..') continue;
+            if (is_dir("$dir/$f")) $dirs[] = $f;
+            else $others[] = $f;
+        }
+        natcasesort($dirs);
+        natcasesort($others);
+        $sorted = array_merge($dirs, $others);
+
+        foreach ($sorted as $item) {
+            $path = "$dir/$item";
+            $relativePath = substr($path, strlen($base_dir) + 1);
+            $relativePath = str_replace('\\', '/', $relativePath);
+
+            // 除外設定
+            if (strpos($relativePath, $my_folder . '/') === 0 || $relativePath === $my_folder) continue; // admin
+            if (strpos($item, '.draft') !== false) continue; // draft
+            if (strpos($item, '.') === 0) continue; // 隠しファイル
+            if ($item === 'components.json' || $item === 'css_data.json') continue;
+
+            $isDir = is_dir($path);
+            $node = [
+                'name' => $item,
+                'path' => $relativePath,
+                'type' => $isDir ? 'folder' : 'file',
+                'size' => $isDir ? '-' : round(filesize($path) / 1024, 2) . ' KB',
+                'date' => date('Y/m/d H:i', filemtime($path)),
+                'children' => $isDir ? scanDirRecursive($path, $base_dir, $my_folder) : []
+            ];
+
+            // 編集可能かどうかのフラグ
+            $ext = strtolower(pathinfo($item, PATHINFO_EXTENSION));
+            $node['editable'] = ($ext === 'html' || $ext === 'php');
+
+            $items[] = $node;
+        }
+        return $items;
+    }
+
+    header('Content-Type: application/json');
+    echo json_encode(scanDirRecursive($target_dir, $base_dir, $my_folder));
     exit;
 }

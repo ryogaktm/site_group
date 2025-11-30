@@ -57,9 +57,24 @@ body {
     display: none;
 }
 
-/* 親要素(.file-tree)に "show-all" クラスがついたら表示する */
 ul.file-tree.show-all .hidden-item {
     display: block;
+}
+
+/* 更新日時 (デフォルトは非表示) */
+.file-mod-time {
+    display: none; /* 最初は隠す */
+    font-size: 10px;
+    color: #999;
+    margin-left: 10px;
+    font-family: monospace;
+}
+
+/* 親要素(ul.file-tree)に "show-all" クラスがついている時だけ表示する */
+ul.file-tree.show-all .file-mod-time {
+    display: inline-block; /* ここで初めて表示 */
+    float: right;
+    margin-right: 5px;
 }
 
 /* 編集できないファイル（画像など）の見た目 */

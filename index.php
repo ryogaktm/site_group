@@ -116,7 +116,6 @@ if ($action === 'diff') {
 function renderTree($dir, $base, $currentFile, $my_folder)
 {
     $items = scandir($dir);
-    // フォルダ優先でソート
     usort($items, function ($a, $b) use ($dir) {
         $isDirA = is_dir("$dir/$a");
         $isDirB = is_dir("$dir/$b");
@@ -125,74 +124,67 @@ function renderTree($dir, $base, $currentFile, $my_folder)
     });
 
     $html = '';
-
-    // フォルダ内に「表示すべき項目」が1つでもあるかどうかのフラグ
-    // (これがfalseなら、そのフォルダ自体を隠す)
     $hasVisibleContent = false;
-    // 「隠しファイルを含めて」中身があるかどうかのフラグ
     $hasAnyContent = false;
 
     foreach ($items as $item) {
         if ($item === '.' || $item === '..') continue;
-        if (strpos($item, '.') === 0) continue; // .DS_Storeなどは除外
-        if ($item === $my_folder && realpath($dir) === $base) continue; // adminフォルダ除外
+        if (strpos($item, '.') === 0) continue;
+        if ($item === $my_folder && realpath($dir) === $base) continue;
 
         $path = "$dir/$item";
         $rel_path = substr($path, strlen($base) + 1);
         $rel_path = str_replace('\\', '/', $rel_path);
 
-        // .draftファイルや設定ファイルは常に完全除外（リストに出さない）
         if (strpos($item, '.draft') !== false) continue;
         if ($item === 'components.json' || $item === 'css_data.json') continue;
 
         $isDir = is_dir($path);
 
-        // --- 判定ロジック ---
+        // ★追加: 更新日時を取得
+        $mtime = date('Y/m/d H:i', filemtime($path));
+        $dateHtml = '<span class="file-mod-time">' . $mtime . '</span>';
+
+        // 右クリックメニュー用の属性
+        $menuAttr = 'oncontextmenu="showFileMenu(event, \'' . htmlspecialchars($rel_path) . '\', \'' . htmlspecialchars($item) . '\'); return false;"';
+
         if ($isDir) {
-            // フォルダの場合: 再帰呼び出し
             list($subHtml, $subVisible, $subAny) = renderTree($path, $base, $currentFile, $my_folder);
 
-            if ($subAny) { // 何か中身があれば出力処理へ
+            if ($subAny) {
                 $hasAnyContent = true;
                 if ($subVisible) $hasVisibleContent = true;
-
-                // 普段は見せないフォルダ（中身が画像だけの場合など）なら hidden-item をつける
                 $folderClass = $subVisible ? '' : 'hidden-item';
-
                 $isOpen = ($currentFile && strpos($currentFile, $rel_path . '/') === 0);
                 $activeClass = $isOpen ? 'active' : '';
                 $caretClass = $isOpen ? 'caret-down' : '';
 
                 $html .= '<li class="folder ' . $folderClass . '">';
-                $html .= '<span class="folder-name ' . $caretClass . ' droppable-folder" data-path="' . htmlspecialchars($rel_path) . '" onclick="toggleFolder(this)">📁 ' . htmlspecialchars($item) . '</span>';
+                // ★修正: フォルダにも右クリックメニューと日付を追加
+                $html .= '<span class="folder-name ' . $caretClass . ' droppable-folder" data-path="' . htmlspecialchars($rel_path) . '" onclick="toggleFolder(this)" ' . $menuAttr . '>📁 ' . htmlspecialchars($item) . $dateHtml . '</span>';
                 $html .= '<ul class="nested ' . $activeClass . '">';
                 $html .= $subHtml;
                 $html .= '</ul>';
                 $html .= '</li>';
             }
         } else {
-            // ファイルの場合
             $ext = strtolower(pathinfo($item, PATHINFO_EXTENSION));
             $isEditable = ($ext === 'html' || $ext === 'php');
 
             $hasAnyContent = true;
             if ($isEditable) $hasVisibleContent = true;
-
-            // 編集不可ファイルは hidden-item クラスをつける
             $fileClass = $isEditable ? 'file' : 'file hidden-item';
 
             $html .= '<li class="' . $fileClass . '">';
-
             if ($isEditable) {
-                // 編集可能なファイル
                 $activeClass = ($rel_path === $currentFile) ? 'selected' : '';
-                $html .= '<a href="?action=editor&file=' . urlencode($rel_path) . '" class="' . $activeClass . '" oncontextmenu="showFileMenu(event, \'' . htmlspecialchars($rel_path) . '\', \'' . htmlspecialchars($item) . '\'); return false;">';
-                $html .= '📄 ' . htmlspecialchars($item);
+                // ★修正: 日付を追加
+                $html .= '<a href="?action=editor&file=' . urlencode($rel_path) . '" class="' . $activeClass . '" ' . $menuAttr . '>';
+                $html .= '📄 ' . htmlspecialchars($item) . $dateHtml;
                 $html .= '</a>';
             } else {
-                // 画像などのファイル（クリック不可、または別タブ表示など）
-                // ここではシンプルにテキスト表示のみにします
-                $html .= '<span class="file-name-readonly">📄 ' . htmlspecialchars($item) . '</span>';
+                // ★修正: 編集不可ファイルにも右クリックと日付を追加
+                $html .= '<span class="file-name-readonly" ' . $menuAttr . '>📄 ' . htmlspecialchars($item) . $dateHtml . '</span>';
             }
             $html .= '</li>';
         }
@@ -200,8 +192,15 @@ function renderTree($dir, $base, $currentFile, $my_folder)
     return [$html, $hasVisibleContent, $hasAnyContent];
 }
 
-// ツリー生成実行 (戻り値の個数が変わったので受け取り側も修正)
-list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file, $my_folder);
+// ツリー部分だけを返すアクション
+if ($action === 'reload_tree') {
+    list($html, $visible, $any) = renderTree($base_dir, $base_dir, $file, $my_folder);
+    echo $html;
+    exit;
+}
+
+// ツリー生成実行
+list($treeHtml, $hasRootContent) = renderTree($base_dir, $base_dir, $file, $my_folder);
 ?>
 <!DOCTYPE html>
 <html lang="ja">
@@ -265,13 +264,33 @@ list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file
         let menuTargetName = "";
         const contextMenu = document.getElementById('context-menu');
 
+        // 1. 表示モード切り替え
+        function changeViewMode(mode) {
+            if (mode === 'full') {
+                document.getElementById('view-mode-select').value = '';
+            }
+            if (iframe && iframe.contentWindow && iframe.contentWindow.editorAPI) {
+                iframe.contentWindow.editorAPI.setViewMode(mode);
+            }
+        }
+
+        // 2. 内部機能呼び出し
+        function callEditorFunc(funcName) {
+            if (iframe && iframe.contentWindow && iframe.contentWindow.editorAPI) {
+                if (typeof iframe.contentWindow.editorAPI[funcName] === 'function') {
+                    iframe.contentWindow.editorAPI[funcName]();
+                }
+            } else {
+                alert("エディタの読み込み中です。少々お待ちください。");
+            }
+        }
+
         function toggleFolder(element) {
             element.classList.toggle("caret-down");
             const nested = element.nextElementSibling;
             if (nested) nested.classList.toggle("active");
         }
 
-        // 1 --- ファイル表示切り替え--- 
         function toggleFileView(checkbox) {
             const treeRoot = document.getElementById('file-tree-root');
             if (checkbox.checked) {
@@ -304,13 +323,11 @@ list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file
                 });
                 const data = await res.json();
                 alert(data.msg);
-                location.reload();
+                reloadTree();
             } catch (e) {
                 alert('エラーが発生しました');
             }
         }
-
-
 
         async function menuRename() {
             const newName = prompt("新しいファイル名を入力してください:", menuTargetName);
@@ -328,7 +345,7 @@ list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file
                 });
                 const data = await res.json();
                 alert(data.msg);
-                if (data.msg.includes('変更しました')) location.reload();
+                if (data.msg.includes('変更しました')) reloadTree();
             } catch (e) {
                 alert('エラーが発生しました');
             }
@@ -342,43 +359,34 @@ list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file
                 });
                 const data = await res.json();
                 alert(data.msg);
-                location.href = "?";
+                // 削除後は念のためリロード（カレントファイル削除の可能性もあるため）
+                if (menuTargetFile === currentFile) location.href = "?";
+                else reloadTree();
             } catch (e) {
                 alert('エラーが発生しました');
             }
         }
 
-        //--- 2 --- プレビュー（別タブで実際のファイルを開く）
         function openPreview() {
-            // 現在のファイルパス (例: "index.html" や "company/about.html")
-            // adminフォルダから見た相対パス "../" を連結する
             const url = '../' + currentFile;
             window.open(url, '_blank');
         }
 
-        // --- 3 --- --- ZIPダウンロード処理--- 
         function downloadZip() {
-            if (!confirm("現在編集中のサイトフォルダを丸ごとZIPでダウンロードしますか？\n（adminフォルダや一時ファイルは除外されます）")) return;
-
-            // アクションを呼び出す（ファイルダウンロードなのでwindow.location.hrefを使用）
+            if (!confirm("現在編集中のサイトフォルダを丸ごとZIPでダウンロードしますか？")) return;
             window.location.href = '?action=download_zip&file=' + encodeURIComponent(currentFile);
         }
 
-        // 保存処理
         async function saveChanges() {
             if (!iframe) return;
-
             let htmlContent;
             try {
                 if (typeof iframe.contentWindow.saveContent === 'function') {
                     htmlContent = iframe.contentWindow.saveContent();
                 } else {
-                    console.warn("saveContent function not found in iframe. Using fallback.");
                     htmlContent = iframe.contentDocument.documentElement.outerHTML;
                 }
             } catch (e) {
-                console.error(e);
-                alert("編集内容の取得に失敗しました。\n" + e.message);
                 return;
             }
 
@@ -397,19 +405,12 @@ list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file
                         html: htmlContent
                     })
                 });
-
-                if (!res.ok) {
-                    const errData = await res.json().catch(() => ({
-                        msg: res.statusText
-                    }));
-                    throw new Error(errData.msg || res.statusText);
-                }
-
+                if (!res.ok) throw new Error(res.statusText);
                 const data = await res.json();
                 alert(data.msg);
                 iframe.contentWindow.location.reload();
             } catch (err) {
-                alert("保存に失敗しました。\n" + err.message);
+                alert("保存に失敗しました。");
             } finally {
                 btn.innerText = "💾 一時保存";
                 btn.disabled = false;
@@ -448,19 +449,10 @@ list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file
             }
         }
 
-
-        // --- --- 4 --- フォルダへのD&Dアップロード機能 ---
-        // イベントリスナーを設定
-        document.querySelectorAll('.droppable-folder').forEach(el => {
-            el.addEventListener('dragover', handleDragOver);
-            el.addEventListener('dragleave', handleDragLeave);
-            el.addEventListener('drop', handleDrop);
-        });
-
+        // --- D&Dアップロード機能 ---
         function handleDragOver(e) {
             e.preventDefault();
             e.stopPropagation();
-            // ドラッグ中の見た目変更
             this.classList.add('drag-over');
         }
 
@@ -483,35 +475,73 @@ list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file
 
             const formData = new FormData();
             formData.append('dir', folderPath);
-
             for (let i = 0; i < files.length; i++) {
                 formData.append('files[]', files[i]);
             }
 
             try {
-                // アップロード中は少し待機表示
+                // 処理中表示（簡易）
+                const originalText = this.innerText;
                 this.innerText += " ⏳";
 
                 const res = await fetch('?action=upload_file', {
                     method: 'POST',
                     body: formData
                 });
-
                 const data = await res.json();
 
                 if (res.ok) {
-                    alert(data.msg);
-                    location.reload(); // リスト更新のためリロード
+                    // 成功したらツリーのみ更新
+                    await reloadTree();
                 } else {
                     alert("エラー: " + data.msg);
-                    location.reload(); // 表示を元に戻すため
+                    // 失敗時はテキストを戻す
+                    this.innerText = originalText;
                 }
             } catch (err) {
-                alert("アップロード中にエラーが発生しました");
+                alert("アップロードエラー");
                 console.error(err);
-                location.reload();
+                location.reload(); // 致命的なエラー時はリロード
             }
         }
+
+        // ツリー再読み込み
+
+        async function reloadTree() {
+            try {
+                // キャッシュ回避パラメータ付きでリクエスト
+                const res = await fetch('?action=reload_tree&file=' + encodeURIComponent(currentFile) + '&t=' + Date.now());
+                const html = await res.text();
+
+                document.getElementById('file-tree-root').innerHTML = html;
+
+                // イベント再設定
+                rebindEvents();
+
+                // 「すべて表示」の状態を復元
+                const chk = document.getElementById('toggle-all-files');
+                if (chk) toggleFileView(chk);
+
+            } catch (e) {
+                console.error("Tree reload failed", e);
+            }
+        }
+
+        // イベントリスナー再設定
+        function rebindEvents() {
+            document.querySelectorAll('.droppable-folder').forEach(el => {
+                el.removeEventListener('dragover', handleDragOver);
+                el.removeEventListener('dragleave', handleDragLeave);
+                el.removeEventListener('drop', handleDrop);
+
+                el.addEventListener('dragover', handleDragOver);
+                el.addEventListener('dragleave', handleDragLeave);
+                el.addEventListener('drop', handleDrop);
+            });
+        }
+
+        // 初回実行
+        rebindEvents();
     </script>
 </body>
 
