@@ -24,6 +24,55 @@ body {
     color: #fff;
 }
 
+.sidebar-header {
+    background: #333;
+    color: #fff;
+    padding: 10px 15px;
+}
+
+.sidebar-header h2 {
+    font-size: 16px;
+    margin: 0 0 10px 0;
+    padding: 0;
+    background: transparent; /* 既存のスタイルを上書き */
+}
+
+.file-filter {
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    user-select: none;
+}
+
+.file-filter input {
+    margin-right: 5px;
+    cursor: pointer;
+}
+
+/* ファイル表示切り替え用CSS */
+
+/* デフォルトでは "hidden-item" クラスがついた要素（画像など）を非表示にする */
+.hidden-item {
+    display: none;
+}
+
+/* 親要素(.file-tree)に "show-all" クラスがついたら表示する */
+ul.file-tree.show-all .hidden-item {
+    display: block;
+}
+
+/* 編集できないファイル（画像など）の見た目 */
+.file-name-readonly {
+    display: block;
+    padding: 3px 5px;
+    margin-left: 18px;
+    font-size: 13px;
+    color: #888;
+    cursor: default;
+}
+
+
 #file-list-container {
     flex: 1;
     overflow-y: auto;
@@ -209,3 +258,4 @@ iframe {
 .context-menu a:hover {
     background-color: #f0f0f0;
 }
+

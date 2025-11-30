@@ -112,13 +112,11 @@ if ($action === 'diff') {
     exit;
 }
 
-// -------------------------------------------------------------------
 // 6. ファイル一覧取得とメイン画面レンダリング
-// -------------------------------------------------------------------
-
 function renderTree($dir, $base, $currentFile, $my_folder)
 {
     $items = scandir($dir);
+    // フォルダ優先でソート
     usort($items, function ($a, $b) use ($dir) {
         $isDirA = is_dir("$dir/$a");
         $isDirB = is_dir("$dir/$b");
@@ -127,27 +125,45 @@ function renderTree($dir, $base, $currentFile, $my_folder)
     });
 
     $html = '';
-    $hasContent = false;
+
+    // フォルダ内に「表示すべき項目」が1つでもあるかどうかのフラグ
+    // (これがfalseなら、そのフォルダ自体を隠す)
+    $hasVisibleContent = false;
+    // 「隠しファイルを含めて」中身があるかどうかのフラグ
+    $hasAnyContent = false;
 
     foreach ($items as $item) {
         if ($item === '.' || $item === '..') continue;
-        if (strpos($item, '.') === 0) continue;
-        // 自分の管理フォルダは除外
-        if ($item === $my_folder && realpath($dir) === $base) continue;
+        if (strpos($item, '.') === 0) continue; // .DS_Storeなどは除外
+        if ($item === $my_folder && realpath($dir) === $base) continue; // adminフォルダ除外
 
         $path = "$dir/$item";
         $rel_path = substr($path, strlen($base) + 1);
         $rel_path = str_replace('\\', '/', $rel_path);
 
-        if (is_dir($path)) {
-            list($subHtml, $subHasContent) = renderTree($path, $base, $currentFile, $my_folder);
-            if ($subHasContent) {
-                $hasContent = true;
+        // .draftファイルや設定ファイルは常に完全除外（リストに出さない）
+        if (strpos($item, '.draft') !== false) continue;
+        if ($item === 'components.json' || $item === 'css_data.json') continue;
+
+        $isDir = is_dir($path);
+
+        // --- 判定ロジック ---
+        if ($isDir) {
+            // フォルダの場合: 再帰呼び出し
+            list($subHtml, $subVisible, $subAny) = renderTree($path, $base, $currentFile, $my_folder);
+
+            if ($subAny) { // 何か中身があれば出力処理へ
+                $hasAnyContent = true;
+                if ($subVisible) $hasVisibleContent = true;
+
+                // 普段は見せないフォルダ（中身が画像だけの場合など）なら hidden-item をつける
+                $folderClass = $subVisible ? '' : 'hidden-item';
+
                 $isOpen = ($currentFile && strpos($currentFile, $rel_path . '/') === 0);
                 $activeClass = $isOpen ? 'active' : '';
                 $caretClass = $isOpen ? 'caret-down' : '';
 
-                $html .= '<li class="folder">';
+                $html .= '<li class="folder ' . $folderClass . '">';
                 $html .= '<span class="folder-name ' . $caretClass . '" onclick="toggleFolder(this)">📁 ' . htmlspecialchars($item) . '</span>';
                 $html .= '<ul class="nested ' . $activeClass . '">';
                 $html .= $subHtml;
@@ -155,23 +171,37 @@ function renderTree($dir, $base, $currentFile, $my_folder)
                 $html .= '</li>';
             }
         } else {
+            // ファイルの場合
             $ext = strtolower(pathinfo($item, PATHINFO_EXTENSION));
-            // 編集対象ファイルのみ表示 (.draftファイルは除外)
-            if (($ext === 'html' || $ext === 'php') && strpos($item, '.draft') === false) {
-                $hasContent = true;
+            $isEditable = ($ext === 'html' || $ext === 'php');
+
+            $hasAnyContent = true;
+            if ($isEditable) $hasVisibleContent = true;
+
+            // 編集不可ファイルは hidden-item クラスをつける
+            $fileClass = $isEditable ? 'file' : 'file hidden-item';
+
+            $html .= '<li class="' . $fileClass . '">';
+
+            if ($isEditable) {
+                // 編集可能なファイル
                 $activeClass = ($rel_path === $currentFile) ? 'selected' : '';
-                $html .= '<li class="file">';
                 $html .= '<a href="?action=editor&file=' . urlencode($rel_path) . '" class="' . $activeClass . '" oncontextmenu="showFileMenu(event, \'' . htmlspecialchars($rel_path) . '\', \'' . htmlspecialchars($item) . '\'); return false;">';
                 $html .= '📄 ' . htmlspecialchars($item);
-                $html .= '</a></li>';
+                $html .= '</a>';
+            } else {
+                // 画像などのファイル（クリック不可、または別タブ表示など）
+                // ここではシンプルにテキスト表示のみにします
+                $html .= '<span class="file-name-readonly">📄 ' . htmlspecialchars($item) . '</span>';
             }
+            $html .= '</li>';
         }
     }
-    return [$html, $hasContent];
+    return [$html, $hasVisibleContent, $hasAnyContent];
 }
 
-// ツリー生成実行
-list($treeHtml, $hasRootContent) = renderTree($base_dir, $base_dir, $file, $my_folder);
+// ツリー生成実行 (戻り値の個数が変わったので受け取り側も修正)
+list($treeHtml, $rootVisible, $rootAny) = renderTree($base_dir, $base_dir, $file, $my_folder);
 ?>
 <!DOCTYPE html>
 <html lang="ja">
@@ -186,9 +216,15 @@ list($treeHtml, $hasRootContent) = renderTree($base_dir, $base_dir, $file, $my_f
 <body>
 
     <div id="sidebar">
-        <h2>サイト修正ツール</h2>
+        <div class="sidebar-header">
+            <h2>サイト修正ツール</h2>
+            <label class="file-filter">
+                <input type="checkbox" id="toggle-all-files" onchange="toggleFileView(this)">
+                すべてのファイルを表示
+            </label>
+        </div>
         <div id="file-list-container">
-            <ul class="file-tree">
+            <ul class="file-tree" id="file-tree-root">
                 <?php echo $treeHtml; ?>
             </ul>
         </div>
@@ -233,6 +269,16 @@ list($treeHtml, $hasRootContent) = renderTree($base_dir, $base_dir, $file, $my_f
             element.classList.toggle("caret-down");
             const nested = element.nextElementSibling;
             if (nested) nested.classList.toggle("active");
+        }
+
+        // ファイル表示切り替え
+        function toggleFileView(checkbox) {
+            const treeRoot = document.getElementById('file-tree-root');
+            if (checkbox.checked) {
+                treeRoot.classList.add('show-all');
+            } else {
+                treeRoot.classList.remove('show-all');
+            }
         }
 
         function showFileMenu(e, filePath, fileName) {
