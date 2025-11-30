@@ -51,7 +51,6 @@ export function hideHighlight() {
 }
 
 // --- ツールバー ---
-// ★修正: 引数としてCSS一覧表示用のコールバックを受け取る
 export function setupToolbar(showCssListCallback) { 
     const uiLayer = document.getElementById('editor-ui-layer');
     const toolbar = document.createElement('div');
@@ -60,22 +59,27 @@ export function setupToolbar(showCssListCallback) {
 
     toolbar.innerHTML = `<div style="font-weight:bold; margin-right:10px;">🛠️ Editor</div>`;
 
-    // コンポーネント一覧ボタン
+    // 共通ボタンスタイル
+    const btnStyle = `padding: 5px 15px; background: #555; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; transition: background 0.2s;`;
+
+    // 1. コンポーネント一覧ボタン
     const compBtn = document.createElement('button');
     compBtn.innerText = '📦 コンポーネント一覧';
-    compBtn.style.cssText = `padding: 5px 15px; background: #555; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; transition: background 0.2s;`;
+    compBtn.style.cssText = btnStyle;
     compBtn.onclick = () => {
         const sidebar = document.getElementById('component-sidebar');
         if (sidebar) removeComponentSidebar();
-        else showComponentSidebar();
+        else {
+            removeHtmlSidebar(); // HTMLサイドバーがあれば閉じる
+            showComponentSidebar();
+        }
     };
     toolbar.appendChild(compBtn);
 
-    // CSS一覧ボタン
+    // 2. CSS一覧ボタン
     const cssBtn = document.createElement('button');
     cssBtn.innerText = '🎨 CSS一覧';
-    cssBtn.style.cssText = `padding: 5px 15px; background: #555; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; transition: background 0.2s;`;
-    // ★修正: 引数が渡されていない場合のエラーを防ぐ
+    cssBtn.style.cssText = btnStyle;
     cssBtn.onclick = (e) => {
         if (typeof showCssListCallback === 'function') {
             showCssListCallback(e);
@@ -85,7 +89,21 @@ export function setupToolbar(showCssListCallback) {
     };
     toolbar.appendChild(cssBtn);
 
-    // 元に戻す・やり直すボタン
+    // 3. HTMLソースコードボタン
+    const htmlBtn = document.createElement('button');
+    htmlBtn.innerText = '📝 HTMLソースコード';
+    htmlBtn.style.cssText = btnStyle;
+    htmlBtn.onclick = () => {
+        const sidebar = document.getElementById('html-sidebar');
+        if (sidebar) removeHtmlSidebar();
+        else {
+            removeComponentSidebar(); // コンポーネントサイドバーがあれば閉じる
+            showHtmlSidebar();
+        }
+    };
+    toolbar.appendChild(htmlBtn);
+
+    // 4. 元に戻す・やり直すボタン
     const undoBtn = document.createElement('button');
     undoBtn.id = 'btn-undo';
     undoBtn.innerHTML = '↩️ 元に戻す';
@@ -105,7 +123,7 @@ export function setupToolbar(showCssListCallback) {
     uiLayer.appendChild(toolbar);
     document.body.style.marginTop = '40px';
 
-    // 履歴ボタン更新
+    // 5. 履歴ボタン更新
     document.addEventListener('historyChanged', () => {
         const activeUndo = state.historyStack.length > 0;
         const activeRedo = state.redoStack.length > 0;
@@ -124,7 +142,86 @@ export function setupToolbar(showCssListCallback) {
     });
 }
 
-// --- コンテキストメニュー ---
+// --- HTMLソースコードサイドバー ---
+function showHtmlSidebar() {
+    const uiLayer = document.getElementById('editor-ui-layer');
+    const sidebar = document.createElement('div');
+    sidebar.id = 'html-sidebar';
+    sidebar.style.cssText = `position: fixed; top: 40px; right: 0; width: 40%; height: calc(100% - 40px); background: #2d2d2d; border-left: 1px solid #444; box-shadow: -5px 0 15px rgba(0,0,0,0.3); display:flex; flex-direction:column; z-index: 2147483646; pointer-events: auto;`;
+
+    // ヘッダー
+    const header = document.createElement('div');
+    header.style.cssText = "padding:10px 15px; background:#333; color:#eee; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #444;";
+    header.innerHTML = `<span style="font-weight:bold;">📝 HTMLソースコード (全体)</span><button id="close-html-sidebar" style="background:none; border:none; color:#aaa; cursor:pointer; font-size:16px;">×</button>`;
+    sidebar.appendChild(header);
+
+    // テキストエリア
+    const textarea = document.createElement('textarea');
+    // window.saveContent() を使って「きれいな状態（ツールバー除去済）」のHTMLを取得
+    textarea.value = typeof window.saveContent === 'function' ? window.saveContent() : document.documentElement.outerHTML;
+    textarea.style.cssText = "flex:1; width:100%; background:#1e1e1e; color:#d4d4d4; border:none; padding:15px; font-family:monospace; font-size:12px; line-height:1.5; resize:none; outline:none;";
+    sidebar.appendChild(textarea);
+
+    // フッター（保存ボタン）
+    const footer = document.createElement('div');
+    footer.style.cssText = "padding:15px; background:#333; border-top:1px solid #444;";
+    
+    const saveBtn = document.createElement('button');
+    saveBtn.innerText = "変更を適用してリロード";
+    saveBtn.style.cssText = "width:100%; padding:10px; background:#2196F3; color:white; border:none; border-radius:4px; font-weight:bold; cursor:pointer;";
+    saveBtn.onclick = async () => {
+        if(!confirm("ソースコードを直接編集して保存します。\n画面がリロードされますがよろしいですか？")) return;
+        
+        saveBtn.innerText = "保存中...";
+        saveBtn.disabled = true;
+
+        // 現在のURLからファイルパスを取得（クエリパラメータ file=... を解析）
+        const urlParams = new URLSearchParams(window.location.search);
+        const currentFile = urlParams.get('file');
+
+        if (!currentFile) {
+            alert("ファイルパスが特定できませんでした。");
+            return;
+        }
+
+        try {
+            // 親ウィンドウ（index.php）と同じAPIエンドポイントを叩く
+            const res = await fetch('?action=save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    file: currentFile,
+                    html: textarea.value
+                })
+            });
+
+            if (!res.ok) throw new Error("保存に失敗しました");
+            
+            // 成功したらリロード
+            window.location.reload();
+
+        } catch (e) {
+            alert("エラー: " + e.message);
+            saveBtn.innerText = "変更を適用してリロード";
+            saveBtn.disabled = false;
+        }
+    };
+    
+    footer.appendChild(saveBtn);
+    sidebar.appendChild(footer);
+
+    uiLayer.appendChild(sidebar);
+
+    // 閉じるボタンのイベント
+    header.querySelector('#close-html-sidebar').onclick = removeHtmlSidebar;
+}
+
+function removeHtmlSidebar() {
+    const sidebar = document.getElementById('html-sidebar');
+    if (sidebar) sidebar.remove();
+}
+
+// --- 6.コンテキストメニュー ---
 export function showContextMenu(x, y, actions, targetElement) {
     // 既に開いているメニューがあれば閉じる（この時、古い監視も消える）
     closeContextMenu();
@@ -163,7 +260,7 @@ export function showContextMenu(x, y, actions, targetElement) {
     if (rect.bottom > window.innerHeight) menu.style.top = (window.innerHeight - rect.height - 20) + 'px';
     if (rect.right > window.innerWidth) menu.style.left = (window.innerWidth - rect.width - 20) + 'px';
 
-    // ★修正: 監視イベントを変数 activeMenuHandler に保存する
+    // 監視イベントを変数 activeMenuHandler に保存する
     setTimeout(() => {
         const closeOnClickOutside = function(e) {
             if (!menu.contains(e.target)) {
