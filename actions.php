@@ -237,3 +237,94 @@ if ($action === 'save_css_data' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     exit;
 }
+
+// 14. ZIPダウンロード
+if ($action === 'download_zip') {
+    $current_file = $_GET['file'] ?? '';
+
+    if (!$current_file) {
+        die("ファイルが指定されていません");
+    }
+
+    // パスを分解して、対象となるトップフォルダ（プロジェクトフォルダ）を特定
+    // 例: "alpen/en/index.html" -> "alpen"
+    $parts = explode('/', str_replace('\\', '/', $current_file));
+    $top_folder_name = $parts[0];
+
+    $target_dir = realpath("$base_dir/$top_folder_name");
+
+    // もしルート直下のファイルだった場合（フォルダではない場合）、ルート全体を対象にする
+    if (!is_dir($target_dir)) {
+        $target_dir = $base_dir;
+        $zip_filename = 'website_root.zip';
+        $root_mode = true;
+    } else {
+        $zip_filename = $top_folder_name . '.zip';
+        $root_mode = false;
+    }
+
+    // ZIP作成準備
+    $zip_tmp_file = tempnam(sys_get_temp_dir(), 'zip');
+    $zip = new ZipArchive();
+
+    if ($zip->open($zip_tmp_file, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+        die("ZIPの作成に失敗しました");
+    }
+
+    // 再帰的にディレクトリを探索
+    $files = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($target_dir, RecursiveDirectoryIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::LEAVES_ONLY
+    );
+
+    foreach ($files as $file) {
+        $filePath = $file->getRealPath();
+
+        // 相対パスを取得（ZIP内の構造用）
+        // root_modeの場合は base_dir から、個別フォルダの場合はその親ディレクトリからのパスにする
+        if ($root_mode) {
+            $relativePath = substr($filePath, strlen($base_dir) + 1);
+        } else {
+            // target_dir (例: .../alpen) の親 (.../site_group) からの相対パスにしてフォルダごと入れる
+            // もしフォルダの中身だけを直下に入れたい場合はここを調整
+            // ここでは「フォルダごと」ZIPにするため、親ディレクトリを基準にします
+            $parent_dir = dirname($target_dir);
+            $relativePath = substr($filePath, strlen($parent_dir) + 1);
+        }
+
+        $relativePath = str_replace('\\', '/', $relativePath);
+
+        // --- 除外設定 ---
+
+        // 1. adminフォルダ（自分自身）は除外
+        if (strpos($relativePath, $my_folder . '/') === 0) continue;
+
+        // 2. ドラフトファイル (.draft) は除外
+        if (strpos($filePath, '.draft') !== false) continue;
+
+        // 3. コンポーネントデータなどは除外（必要に応じて）
+        if (strpos($relativePath, 'components.json') !== false) continue;
+        if (strpos($relativePath, 'css_data.json') !== false) continue;
+
+        // ----------------
+
+        if (!$file->isDir()) {
+            $zip->addFile($filePath, $relativePath);
+        }
+    }
+
+    $zip->close();
+
+    // ダウンロードヘッダー送信
+    if (file_exists($zip_tmp_file)) {
+        header('Content-Type: application/zip');
+        header('Content-Disposition: attachment; filename="' . $zip_filename . '"');
+        header('Content-Length: ' . filesize($zip_tmp_file));
+        header('Pragma: no-cache');
+        readfile($zip_tmp_file);
+        unlink($zip_tmp_file); // 一時ファイル削除
+        exit;
+    } else {
+        die("ZIPファイルの生成エラー");
+    }
+}

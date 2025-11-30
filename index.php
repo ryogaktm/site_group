@@ -196,6 +196,7 @@ list($treeHtml, $hasRootContent) = renderTree($base_dir, $base_dir, $file, $my_f
                 <button class="btn-save" onclick="saveChanges()">💾 一時保存</button>
                 <button class="btn-diff" onclick="showDiff()">🔍 差分チェック</button>
                 <button class="btn-merge" onclick="doMerge()">✅ 完了(反映)</button>
+                <button class="btn-zip" onclick="downloadZip()">📦 ZIP DL</button>
                 <button class="btn-revert" onclick="doRevert()">↩️ 元に戻す</button>
             </div>
             <iframe id="editor-frame" src="?action=view&file=<?= urlencode($file) ?>"></iframe>
@@ -257,6 +258,8 @@ list($treeHtml, $hasRootContent) = renderTree($base_dir, $base_dir, $file, $my_f
             }
         }
 
+
+
         async function menuRename() {
             const newName = prompt("新しいファイル名を入力してください:", menuTargetName);
             if (!newName || newName === menuTargetName) return;
@@ -301,6 +304,13 @@ list($treeHtml, $hasRootContent) = renderTree($base_dir, $base_dir, $file, $my_f
             window.open(url, '_blank');
         }
 
+        // ZIPダウンロード処理
+        function downloadZip() {
+            if (!confirm("現在編集中のサイトフォルダを丸ごとZIPでダウンロードしますか？\n（adminフォルダや一時ファイルは除外されます）")) return;
+
+            // アクションを呼び出す（ファイルダウンロードなのでwindow.location.hrefを使用）
+            window.location.href = '?action=download_zip&file=' + encodeURIComponent(currentFile);
+        }
 
         // 保存処理
         async function saveChanges() {
