@@ -144,6 +144,10 @@ export function setupToolbar(showCssListCallback) {
 
 // --- HTMLソースコードサイドバー ---
 function showHtmlSidebar() {
+
+    //  クラス付与
+    document.body.classList.add('sidebar-open');
+
     const uiLayer = document.getElementById('editor-ui-layer');
     const sidebar = document.createElement('div');
     sidebar.id = 'html-sidebar';
@@ -222,6 +226,8 @@ function showHtmlSidebar() {
 }
 
 function removeHtmlSidebar() {
+    document.body.classList.remove('sidebar-open');
+    
     const sidebar = document.getElementById('html-sidebar');
     if (sidebar) sidebar.remove();
 }

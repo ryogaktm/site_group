@@ -45,6 +45,38 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     initCustomStyleTag();
+
+    // --- Webサイト部分(body)だけを縮小するCSSを注入 ---
+    const scaleStyle = document.createElement('style');
+    scaleStyle.innerHTML = `
+        /* 背景色 */
+        html {
+            background-color: #e0e0e0 !important;
+            overflow: auto !important;
+            height: 100%;
+        }
+
+        /* Webサイト本体の縮小設定 (ご提示のCSS) */
+        body {
+            transform: scale(0.7) !important;       /* 70%に縮小 */
+            transform-origin: top left !important;  /* 左上を基準 */
+            min-height: 153.85vh !important;
+            background-color: white !important;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.1);
+            transition: transform-origin 0.3s ease, margin-left 0.3s ease;
+            width: 1400px !important;               /* 幅を1400pxに固定 */
+            padding-top: 60px;
+            /* 位置調整が必要な場合は以下で調整してください */
+            /* 現在は左端(0)からの表示になります */
+            margin: 0 !important;
+        }
+
+        /* ツールバーなどが縮小されないようにz-index保証 */
+        #editor-ui-layer {
+            z-index: 2147483647 !important;
+        }
+    `;
+    document.head.appendChild(scaleStyle);
     
     // HTML内のCSSを読み取る
     const styleTag = document.getElementById('editor-custom-css');
@@ -86,8 +118,11 @@ window.saveContent = function() {
     }
 
     const clone = document.documentElement.cloneNode(true);
+
+    const cloneBody = clone.querySelector('body');
+        if (cloneBody) cloneBody.classList.remove('sidebar-open');
     
-    // ★修正: クローンのスタイルタグにCSSを書き込む (削除しない)
+    // ★クローンのスタイルタグにCSSを書き込む (削除しない)
     let editorStyle = clone.querySelector('#editor-custom-css');
     if (!editorStyle && cssText) {
         editorStyle = document.createElement('style');
