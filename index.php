@@ -141,7 +141,7 @@ function renderTree($dir, $base, $currentFile, $my_folder)
 
         $isDir = is_dir($path);
 
-        // ★追加: 更新日時を取得
+        // 更新日時を取得
         $mtime = date('Y/m/d H:i', filemtime($path));
         $dateHtml = '<span class="file-mod-time">' . $mtime . '</span>';
 
@@ -175,16 +175,25 @@ function renderTree($dir, $base, $currentFile, $my_folder)
             if ($isEditable) $hasVisibleContent = true;
             $fileClass = $isEditable ? 'file' : 'file hidden-item';
 
+            // このファイルの親フォルダを計算
+            $parentDir = dirname($rel_path);
+            $parentDir = str_replace('\\', '/', $parentDir); // Windows対策
+
+            // D&D受け付け用のクラスと属性を準備
+            // (droppable-folderクラスをつけることで、JSが自動的にドロップ対象として認識します)
+            $dropClass = ' droppable-folder ';
+            $dropData = ' data-path="' . htmlspecialchars($parentDir) . '" ';
+
             $html .= '<li class="' . $fileClass . '">';
             if ($isEditable) {
                 $activeClass = ($rel_path === $currentFile) ? 'selected' : '';
-                // ★修正: 日付を追加
-                $html .= '<a href="?action=editor&file=' . urlencode($rel_path) . '" class="' . $activeClass . '" ' . $menuAttr . '>';
+                // 日付を追加
+                $html .= '<a href="?action=editor&file=' . urlencode($rel_path) . '" class="' . $activeClass . $dropClass . '" ' . $menuAttr . $dropData . '>';
                 $html .= '📄 ' . htmlspecialchars($item) . $dateHtml;
                 $html .= '</a>';
             } else {
-                // ★修正: 編集不可ファイルにも右クリックと日付を追加
-                $html .= '<span class="file-name-readonly" ' . $menuAttr . '>📄 ' . htmlspecialchars($item) . $dateHtml . '</span>';
+                // 編集不可ファイルにも右クリックと日付を追加
+                $html .= '<span class="file-name-readonly' . $dropClass . '" ' . $menuAttr . $dropData . '>📄 ' . htmlspecialchars($item) . $dateHtml . '</span>';
             }
             $html .= '</li>';
         }

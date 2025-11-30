@@ -287,9 +287,17 @@ iframe {
     border-radius: 4px;
 }
 
+.file a, .file-name-readonly {
+    border: 2px solid transparent; /* 追加 */
+    border-radius: 4px; /* 追加 */
+}
+
 /* ファイルをドラッグして乗せた時のスタイル */
-.folder-name.drag-over {
-    background-color: #e3f2fd;
-    border-color: #2196f3;
-    color: #0d47a1;
+.folder-name.drag-over,
+.file a.drag-over,
+.file-name-readonly.drag-over {
+    background-color: #e3f2fd !important; /* 背景水色 */
+    border-color: #2196f3 !important;     /* 青枠 */
+    color: #0d47a1 !important;            /* 文字濃い青 */
+    text-decoration: none;
 }
