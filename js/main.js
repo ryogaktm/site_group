@@ -1,6 +1,6 @@
 // admin/js/main.js
 import { state, pushHistory } from './state.js';
-import { setupUILayer, setupToolbar, highlightElement, hideHighlight, showContextMenu, setupHelpButton } from './ui.js';
+import { setupUILayer, setupToolbar, highlightElement, hideHighlight, showContextMenu, closeContextMenu, setupHelpButton } from './ui.js';
 import { initCustomStyleTag, renderCssEditor, applyCssFromData } from './css-editor.js'; 
 import { showComponentSidebar, removeComponentSidebar, registerComponent, showComponentSelector } from './components.js';
 import { loadCssData, saveCssData } from './api.js';
@@ -150,6 +150,40 @@ window.saveContent = function() {
     document.addEventListener('contextmenu', (e) => {
         handleAction(e);
         e.preventDefault(); 
+    });
+
+    // --- ダブルクリックイベント ---
+    document.addEventListener('dblclick', (e) => {
+        if (e.target.closest('#editor-ui-layer') || e.target.closest('.editor-context-menu')) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        // ダブルクリック時は、直前のシングルクリックで出たメニューを閉じる
+        closeContextMenu();
+
+        const target = e.target;
+        const linkNode = target.closest('a');
+
+        // 1. 画像なら差替
+        if (target.tagName === 'IMG') {
+            openFileSelector(target, 'img');
+            return;
+        }
+
+        // 2. リンクならURL編集 (画像以外)
+        if (linkNode) {
+            editLinkUrl(linkNode);
+            return;
+        }
+
+        // 3. テキストなら編集開始
+        const isTextTag = ['P','SPAN','H1','H2','H3','H4','H5','H6','LI','A','BUTTON','LABEL','TD','TH','B','I','STRONG','EM','SMALL','FONT'].includes(target.tagName);
+        const hasNoChildren = target.children.length === 0;
+
+        if (target.innerText.trim().length > 0 && (isTextTag || hasNoChildren)) {
+            startTextEditing(target);
+        }
     });
 
     document.addEventListener('mouseup', (e) => {
