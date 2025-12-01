@@ -269,7 +269,7 @@ function handleAction(e) {
     }
 }
 
-// 全機能統合メニューを表示する関数
+
 // 全機能統合メニューを表示する関数
 function showIntegratedMenu(target, x, y) {
     // 1. コンテンツ編集系のアクションを取得
@@ -284,6 +284,11 @@ function showIntegratedMenu(target, x, y) {
         menuItems = [
             ...contentActions,
             // ★ここに追加しました
+            { label: '⬇️ この下に単体の要素を追加', handler: () => showComponentSelector(c => { pushHistory(); target.insertAdjacentHTML('afterend', c.html); }) },
+            { label: '📑 この下に複製', handler: () => { pushHistory(); target.insertAdjacentHTML('afterend', target.cloneNode(true).outerHTML); } },
+            { label: '📦 単体の要素をコンポーネントとして登録', handler: () => registerComponent(target) },
+            { label: '🔄 コンポーネント差替', handler: () => showComponentSelector(c => { pushHistory(); target.outerHTML = c.html; }) },
+            
             { 
                 label: '■ この部分だけにCSSを追加', 
                 handler: () => { const cls = addUniqueClass(target); openCSSEditor('.' + cls); } 
