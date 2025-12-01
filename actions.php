@@ -467,3 +467,37 @@ if ($action === 'get_file_tree') {
     echo json_encode(scanDirRecursive($target_dir, $base_dir, $my_folder));
     exit;
 }
+
+// 17. コンポーネントサムネイル画像保存 (Base64からファイルへ)
+if ($action === 'save_component_image' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $input = json_decode(file_get_contents('php://input'), true);
+    $base64_data = $input['data'] ?? '';
+    $comp_id = $input['id'] ?? '';
+
+    // サムネイル保存用ディレクトリ (adminフォルダ内)
+    $thumbs_dir = __DIR__ . '/comp_thumbs';
+    if (!is_dir($thumbs_dir)) {
+        mkdir($thumbs_dir, 0777, true);
+    }
+
+    // Base64からPNGデータを抽出
+    if (preg_match('/^data:image\/png;base64,(.*)$/', $base64_data, $matches)) {
+        $data = base64_decode($matches[1]);
+        $filename = "comp_{$comp_id}.png";
+        $filepath = "$thumbs_dir/$filename";
+
+        if (file_put_contents($filepath, $data)) {
+            @chmod($filepath, 0666);
+            // サーバーからの相対パスを返す (components.jsonに保存するため)
+            $relativePath = "comp_thumbs/$filename";
+            echo json_encode(['msg' => 'サムネイルを保存しました', 'url' => $relativePath]);
+        } else {
+            header('HTTP/1.1 500 Internal Server Error');
+            echo json_encode(['msg' => 'ファイルの書き込みに失敗しました']);
+        }
+    } else {
+        header('HTTP/1.1 400 Bad Request');
+        echo json_encode(['msg' => '不正なBase64データです']);
+    }
+    exit;
+}

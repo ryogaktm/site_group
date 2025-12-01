@@ -66,6 +66,27 @@ export async function saveCssData(data) {
     }
 }
 
+export async function saveComponentImage(id, base64_data) {
+    const apiUrl = window.location.pathname + '?action=save_component_image';
+    try {
+        const res = await fetch(apiUrl, { 
+            method: 'POST', 
+            headers: {'Content-Type': 'application/json'}, 
+            body: JSON.stringify({ id: id, data: base64_data }) 
+        });
+
+        if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.msg || `サーバーエラー: ${res.status} ${res.statusText}`);
+        }
+        
+        return await res.json(); // {msg: ..., url: ...}
+    } catch (e) { 
+        console.error("サムネイル保存エラー:", e);
+        throw e;
+    }
+}
+
 export async function captureElement(element) {
     if (typeof html2canvas === 'undefined') return null;
     try {

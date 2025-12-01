@@ -1,6 +1,6 @@
 // admin/js/components.js
 import { state, pushHistory } from './state.js';
-import { getComponents, saveComponents, captureElement } from './api.js';
+import { getComponents, saveComponents, captureElement, saveComponentImage } from './api.js';
 import { renderCssEditor } from './css-editor.js';
 
 export async function showComponentSidebar() {
@@ -22,6 +22,7 @@ export function removeComponentSidebar() {
     if (sidebar) sidebar.remove();
 }
 
+
 async function renderComponentList(container) {
     const title = document.createElement('h3');
     title.innerText = "📦 登録コンポーネント";
@@ -37,6 +38,13 @@ async function renderComponentList(container) {
     } else {
         const ul = document.createElement('ul');
         ul.style.cssText = "list-style:none; padding:0; margin:0;";
+
+        // ★追加: adminフォルダのルートURLを一度だけ計算
+        // 例: /site_group/admin/index.php -> /site_group/admin
+        const urlParts = window.location.pathname.split('/');
+        urlParts.pop(); 
+        const adminRootUrl = urlParts.join('/'); 
+
         list.forEach(comp => {
             const li = document.createElement('li');
             li.style.cssText = "margin-bottom:15px; background:white; border:1px solid #ddd; border-radius:6px; overflow:hidden; transition: box-shadow 0.2s;";
@@ -46,10 +54,20 @@ async function renderComponentList(container) {
 
             const thumbDiv = document.createElement('div');
             thumbDiv.style.cssText = "height:120px; background:#eee; display:flex; justify-content:center; align-items:center; border-bottom:1px solid #eee; position:relative;";
-            if (comp.thumbnail) thumbDiv.innerHTML = `<img src="${comp.thumbnail}" style="width:100%; height:100%; object-fit:contain;">`;
+
+            // ★修正: JSONの相対パス (comp.thumbnail) を使って正しい絶対URLを構築
+            let finalThumbUrl = comp.thumbnail;
+            if (finalThumbUrl && !finalThumbUrl.startsWith('data:')) {
+                // JSONに保存されたパス (例: comp_thumbs/file.png) を絶対パスに変換
+                finalThumbUrl = adminRootUrl + '/' + finalThumbUrl;
+            }
+            
+            // ★修正: 構築した finalThumbUrl をimg srcに使用する
+            if (comp.thumbnail) thumbDiv.innerHTML = `<img src="${finalThumbUrl}" style="width:100%; height:100%; object-fit:contain;">`;
             else thumbDiv.innerText = "No Image";
             
             const delBtn = document.createElement('button');
+            
             delBtn.innerText = "×";
             delBtn.style.cssText = "position:absolute; top:5px; right:5px; background:rgba(255,255,255,0.8); border:none; border-radius:50%; width:24px; height:24px; cursor:pointer; color:red; font-weight:bold;";
             delBtn.onclick = async (e) => {
@@ -80,22 +98,35 @@ export async function registerComponent(target) {
     const uiLayer = document.getElementById('editor-ui-layer');
     const loading = document.createElement('div');
     loading.style.cssText = "position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);color:white;display:flex;justify-content:center;align-items:center;z-index:999999;pointer-events:auto;";
-    loading.innerText = "📸 サムネイル生成中...";
+    loading.innerText = "📸 サムネイル生成中・保存中..."; 
     uiLayer.appendChild(loading);
 
     try {
-        const thumbnail = await captureElement(target);
+        const compId = Date.now().toString(); // IDを先に生成
+        const base64_data = await captureElement(target); // Base64データ
+
+        // 1. サムネイルを外部ファイルとしてサーバーに保存
+        const saveResult = await saveComponentImage(compId, base64_data); 
+        const thumbnailUrl = saveResult.url; 
+
+        // 2. JSONにデータとファイルパスを保存
         const list = await getComponents();
-        list.push({ id: Date.now().toString(), name: name, html: target.outerHTML, thumbnail: thumbnail, date: new Date().toLocaleString() });
+        list.push({ 
+            id: compId, 
+            name: name, 
+            html: target.outerHTML, 
+            thumbnail: thumbnailUrl, // ★修正: Base64ではなくURLを保存
+            date: new Date().toLocaleString() 
+        });
         await saveComponents(list);
         loading.remove();
         alert(`登録完了: ${name}`);
-        if (state.isLayoutMode && state.currentSidebarMode === 'component') {
+        if (state.currentSidebarMode === 'component') {
             removeComponentSidebar(); showComponentSidebar();
         }
     } catch (e) {
         loading.remove();
-        alert("エラーが発生しました");
+        alert("エラーが発生しました: " + e.message);
     }
 }
 
