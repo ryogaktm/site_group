@@ -15,6 +15,16 @@ function rgbToHex(rgb) {
     return '#000000';
 }
 
+// HexをRGBオブジェクトに変換
+function hexToRgbObj(hex) {
+    const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+    return result ? {
+        r: parseInt(result[1], 16),
+        g: parseInt(result[2], 16),
+        b: parseInt(result[3], 16)
+    } : { r: 0, g: 0, b: 0 };
+}
+
 export function initCustomStyleTag() {
     let style = document.getElementById('editor-custom-css');
     if (!style) {
@@ -24,7 +34,6 @@ export function initCustomStyleTag() {
     }
 }
 
-// JSONデータから <style> タグを再構築する関数
 export function applyCssFromData() {
     const styleTag = document.getElementById('editor-custom-css');
     if (!styleTag) return;
@@ -33,7 +42,6 @@ export function applyCssFromData() {
     Object.keys(state.cssData).forEach(clsKey => {
         const item = state.cssData[clsKey];
         if (item && item.css && item.css.trim() !== "") {
-            // ドット付与のロジックはmain.js側と同様のルールで念のため整形
             let selector = clsKey;
             if (selector.startsWith('cls_')) selector = '.' + selector;
             else if (!selector.startsWith('.') && !selector.startsWith('#') && !/^[a-z0-9]+$/i.test(selector)) selector = '.' + selector;
@@ -45,7 +53,6 @@ export function applyCssFromData() {
 }
 
 export function renderCssEditor(container) {
-    // コンテナ初期化
     container.innerHTML = '';
 
     const header = document.createElement('div');
@@ -74,17 +81,12 @@ export function renderCssEditor(container) {
     content.style.cssText = "flex:1; overflow-y:auto; padding:15px; padding-bottom:50px;";
     container.appendChild(content);
 
-    // --- CSS操作ロジック ---
-    
-    // キー名取得 (例: .cls_abc -> cls_abc)
     const targetKey = state.activeCssSelector.startsWith('.') ? state.activeCssSelector.substring(1) : state.activeCssSelector;
     
-    // JSONデータの初期化
     if (!state.cssData[targetKey]) {
         state.cssData[targetKey] = { label: "新規スタイル", css: "" };
     }
 
-    // ダミー要素でスタイル解析（既存のCSSをパースするため）
     const dummyEl = document.createElement('div');
     dummyEl.style.cssText = state.cssData[targetKey].css || "";
 
@@ -96,16 +98,12 @@ export function renderCssEditor(container) {
         } else {
             dummyEl.style.setProperty(prop, val);
         }
-        
-        // JSON更新
         state.cssData[targetKey].css = dummyEl.style.cssText;
-        
-        // 画面反映
         applyCssFromData();
     };
 
     const parseValue = (str) => {
-        if(!str) return { num: '', unit: 'px' }; // デフォルトpx
+        if(!str) return { num: '', unit: 'px' };
         if(str === 'auto') return { num: '', unit: 'auto' };
         const match = str.match(/^([\d\.\-]+)([a-z%]+)$/);
         if(match) return { num: match[1], unit: match[2] };
@@ -114,14 +112,13 @@ export function renderCssEditor(container) {
     };
 
     // -------------------------------------------------------------------------
-    // 簡単編集UI (リアルタイム版 + 一括編集 + フォーム値反映修正)
+    // 簡単編集UI
     // -------------------------------------------------------------------------
     const renderEasyUI = () => {
         content.innerHTML = "";
         const form = document.createElement('div');
         form.style.cssText = "display:flex; flex-direction:column; gap:20px;";
 
-        // ▼ 遅延保存（Debounce）
         let saveTimeout = null;
         const debouncedSave = () => {
             if (saveTimeout) clearTimeout(saveTimeout);
@@ -136,19 +133,16 @@ export function renderCssEditor(container) {
             debouncedSave();
         };
 
-        // --- ラベル編集 ---
+        // --- ラベル ---
         if (state.activeCssSelector.startsWith('.cls_')) {
             const clsKey = state.activeCssSelector.substring(1);
             const labelBox = document.createElement('div');
             labelBox.style.cssText = "background:#f0f8ff; padding:10px; border-radius:5px; border:1px solid #cceeff;";
             labelBox.innerHTML = `<strong style="display:block; font-size:12px; margin-bottom:5px; color:#006699;">ラベル（説明）</strong>`;
-            
             const labelInput = document.createElement('input');
             labelInput.type = "text";
             labelInput.value = state.cssData[clsKey] ? (state.cssData[clsKey].label || "") : "";
-            labelInput.placeholder = "例: 赤いボタン、見出し用など";
             labelInput.style.cssText = "width:100%; padding:5px; border:1px solid #ccc; border-radius:3px; box-sizing:border-box; font-size:13px;";
-            
             labelInput.onchange = (e) => {
                 if (!state.cssData[clsKey]) state.cssData[clsKey] = { css: "" };
                 state.cssData[clsKey].label = e.target.value;
@@ -158,25 +152,32 @@ export function renderCssEditor(container) {
             form.appendChild(labelBox);
         }
 
-        // --- ボックス操作 (Margin/Padding - 一括編集付き) ---
-        const createBoxControl = (title, type, bgColor) => {
+        // --- 5方向(上下左右+真ん中)コントロール作成関数 ---
+        // propFormatter: プロパティ名を生成する関数 (例: side => `border-${side}-width`)
+        const create5WayControl = (title, type, bgColor, propFormatter = null) => {
             const wrapper = document.createElement('div');
             wrapper.style.cssText = `background:${bgColor}; padding:10px; border-radius:5px; border:1px solid #ddd;`;
             wrapper.innerHTML = `<strong style="display:block; font-size:13px; margin-bottom:10px; color:#333;">${title}</strong>`;
             
-            // 3x3グリッド (真ん中を入力可能にする)
             const grid = document.createElement('div');
-            grid.style.cssText = "display:grid; grid-template-columns: 1fr 1fr 1fr; gap:5px;";
+            grid.style.cssText = `
+                display: grid; 
+                grid-template-columns: 1fr 1fr 1fr; 
+                grid-template-rows: auto auto auto; 
+                gap: 5px; 
+                align-items: end;
+            `;
 
-            // 各方向のInput要素への参照を保持するオブジェクト
             const inputs = {}; 
 
-            // 個別入力作成関数
-            const createSideInput = (posLabel, propName, key) => {
+            // プロパティ名生成ロジック
+            const getPropName = (side) => propFormatter ? propFormatter(side) : `${type}-${side}`;
+
+            const createSideInput = (posLabel, side, key) => {
                 const box = document.createElement('div');
-                box.style.cssText = "display:flex; flex-direction:column; align-items:center;";
+                box.style.cssText = "display:flex; flex-direction:column; align-items:center; width:100%;";
                 
-                // ★修正: 既存の値を確実に読み込む
+                const propName = getPropName(side);
                 const { num, unit } = parseValue(getVal(propName));
                 
                 box.innerHTML = `<span style="font-size:10px;color:#666;margin-bottom:2px;">${posLabel}</span>`;
@@ -184,21 +185,15 @@ export function renderCssEditor(container) {
                 inputGroup.style.cssText = "display:flex; width:100%; border:1px solid #ccc; border-radius:3px; background:white; overflow:hidden;";
                 
                 const numIn = document.createElement('input');
-                numIn.type = "number"; 
-                numIn.value = num; 
-                numIn.style.cssText = "width:100%; border:none; padding:3px; font-size:11px; outline:none;";
+                numIn.type = "number"; numIn.value = num; 
+                numIn.style.cssText = "width:100%; border:none; padding:3px; font-size:11px; outline:none; min-width:0;";
                 
                 const unitSel = document.createElement('select');
-                unitSel.style.cssText = "border:none; border-left:1px solid #eee; font-size:10px; background:#f9f9f9; outline:none; width:45px;";
-                // ★修正: pxをデフォルトにする（unitが空ならpxを選択）
+                unitSel.style.cssText = "border:none; border-left:1px solid #eee; font-size:10px; background:#f9f9f9; outline:none; width:40px; flex-shrink:0;";
                 ['px', '%', 'em', 'rem', 'vw', 'vh', 'auto', '-'].forEach(u => {
-                    const opt = document.createElement('option'); 
-                    opt.value = u === '-' ? '' : u; 
-                    opt.innerText = u;
+                    const opt = document.createElement('option'); opt.value = u === '-' ? '' : u; opt.innerText = u;
                     if(u === unit || (u === 'px' && num === '' && unit === 'auto')) opt.selected = true;
-                    // 明示的に保存されているデータが優先
                     if(u === unit) opt.selected = true;
-                    
                     unitSel.appendChild(opt);
                 });
 
@@ -207,34 +202,27 @@ export function renderCssEditor(container) {
                     let finalVal = '';
                     if (u === 'auto') finalVal = 'auto';
                     else if (n !== '') finalVal = n + u;
-                    
                     updateRealtime(propName, finalVal);
-                    updateCenterDisplay(); // 入力後に真ん中の表示を更新
+                    updateCenterDisplay();
                 };
                 
-                numIn.oninput = apply; 
-                unitSel.onchange = apply;
-                
+                numIn.oninput = apply; unitSel.onchange = apply;
                 inputGroup.append(numIn, unitSel); box.appendChild(inputGroup);
-                
-                // 参照保存
                 inputs[key] = { numIn, unitSel };
                 return box;
             };
 
-            // 真ん中（一括入力）作成関数
             const createCenterInput = () => {
                 const box = document.createElement('div');
-                box.style.cssText = "display:flex; flex-direction:column; align-items:center; justify-content:center;";
+                box.style.cssText = "display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%;";
                 
-                box.innerHTML = `<span style="font-size:10px;color:#666;margin-bottom:2px;">ALL</span>`;
+                box.innerHTML = `<span style="font-size:10px;color:#333;font-weight:bold;margin-bottom:2px;">ALL</span>`;
                 const inputGroup = document.createElement('div');
-                inputGroup.style.cssText = "display:flex; width:100%; border:2px solid #2196F3; border-radius:3px; background:white; overflow:hidden;";
+                inputGroup.style.cssText = "display:flex; width:100%; border:2px solid #2196F3; border-radius:3px; background:white; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.1);";
                 
                 const numIn = document.createElement('input');
-                numIn.type = "number"; 
-                numIn.placeholder = "--";
-                numIn.style.cssText = "width:100%; border:none; padding:3px; font-size:11px; outline:none; text-align:center; font-weight:bold;";
+                numIn.type = "number"; numIn.placeholder = "--";
+                numIn.style.cssText = "width:100%; border:none; padding:3px; font-size:11px; outline:none; text-align:center; font-weight:bold; min-width:0;";
                 
                 const unitSel = document.createElement('select');
                 unitSel.style.cssText = "border:none; border-left:1px solid #eee; font-size:10px; background:#f0f8ff; outline:none; width:45px;";
@@ -243,70 +231,66 @@ export function renderCssEditor(container) {
                     unitSel.appendChild(opt);
                 });
 
-                // 一括適用の処理
                 const applyAll = () => {
                     const n = numIn.value;
                     const u = unitSel.value;
-                    if(n === '') return; // 空なら何もしない
+                    if(n === '') return;
 
                     const val = (u === 'auto') ? 'auto' : n + u;
-                    
-                    // 上下左右すべてのDOM要素を更新
                     ['top', 'right', 'bottom', 'left'].forEach(k => {
                         inputs[k].numIn.value = n;
                         inputs[k].unitSel.value = u;
-                        updateCss(`${type}-${k}`, val);
+                        updateCss(getPropName(k), val);
                     });
+                    
+                    // 線(Border)の場合はスタイルがnoneならsolidにする親切設計
+                    if (title.includes('線') || title.includes('Border')) {
+                        const style = getVal('border-style');
+                        if (!style || style === 'none') updateRealtime('border-style', 'solid');
+                    }
                     debouncedSave();
                 };
 
                 numIn.oninput = applyAll;
                 unitSel.onchange = applyAll;
-
+                inputGroup.append(numIn, unitSel); 
+                box.appendChild(inputGroup);
                 inputs['center'] = { numIn, unitSel };
                 return box;
             };
 
-            // 配置
-            const top = createSideInput('上', `${type}-top`, 'top'); top.style.gridColumn = "2/3"; top.style.gridRow = "1/2";
-            const left = createSideInput('左', `${type}-left`, 'left'); left.style.gridColumn = "1/2"; left.style.gridRow = "2/3";
-            const right = createSideInput('右', `${type}-right`, 'right'); right.style.gridColumn = "3/4"; right.style.gridRow = "2/3";
-            const bottom = createSideInput('下', `${type}-bottom`, 'bottom'); bottom.style.gridColumn = "2/3"; bottom.style.gridRow = "3/4";
-            
-            const center = createCenterInput(); center.style.gridColumn = "2/3"; center.style.gridRow = "2/3";
+            const top = createSideInput('上', 'top', 'top'); top.style.gridColumn = "2 / 3"; top.style.gridRow = "1 / 2";
+            const left = createSideInput('左', 'left', 'left'); left.style.gridColumn = "1 / 2"; left.style.gridRow = "2 / 3";
+            const right = createSideInput('右', 'right', 'right'); right.style.gridColumn = "3 / 4"; right.style.gridRow = "2 / 3";
+            const bottom = createSideInput('下', 'bottom', 'bottom'); bottom.style.gridColumn = "2 / 3"; bottom.style.gridRow = "3 / 4";
+            const center = createCenterInput(); center.style.gridColumn = "2 / 3"; center.style.gridRow = "2 / 3";
 
             grid.append(top, left, center, right, bottom); 
             wrapper.appendChild(grid);
 
-            // 真ん中の表示を同期する関数
             const updateCenterDisplay = () => {
                 const t = { n: inputs.top.numIn.value, u: inputs.top.unitSel.value };
                 const r = { n: inputs.right.numIn.value, u: inputs.right.unitSel.value };
                 const b = { n: inputs.bottom.numIn.value, u: inputs.bottom.unitSel.value };
                 const l = { n: inputs.left.numIn.value, u: inputs.left.unitSel.value };
 
-                // 全て同じ値かどうかチェック
                 if (t.n !== '' && t.n === r.n && r.n === b.n && b.n === l.n &&
                     t.u === r.u && r.u === b.u && b.u === l.u) {
                     inputs.center.numIn.value = t.n;
                     inputs.center.unitSel.value = t.u;
                 } else {
-                    inputs.center.numIn.value = ''; // バラバラなら空（placeholderが表示される）
+                    inputs.center.numIn.value = ''; 
                 }
             };
-
-            // 初回表示更新
             setTimeout(updateCenterDisplay, 0);
-
             return wrapper;
         };
 
-        // --- カラーピッカー ---
+        // --- Color Input (Hex) ---
         const createColorInput = (label, prop) => {
             const row = document.createElement('div'); row.innerHTML = `<label style="display:block; font-size:12px; color:#666; margin-bottom:3px;">${label}</label>`;
             const wrap = document.createElement('div'); wrap.style.cssText = "display:flex; align-items:center; gap:5px; border:1px solid #ccc; padding:3px; border-radius:3px; background:white;";
             
-            // ★修正: RGBをHexに変換して表示
             let currentVal = getVal(prop);
             const hexVal = rgbToHex(currentVal); 
 
@@ -317,44 +301,35 @@ export function renderCssEditor(container) {
 
             const text = document.createElement('input'); 
             text.type = "text"; 
-            text.value = currentVal; // テキストボックスには元の値（rgbaなどでも）表示してあげるのが親切かも
-            if(currentVal.startsWith('rgb')) text.value = hexVal; // でもHexの方が編集しやすいのでHexにする
-
+            text.value = currentVal.startsWith('rgb') ? hexVal : currentVal; 
             text.placeholder = "#ffffff"; 
             text.style.cssText = "flex:1; border:none; font-size:12px; outline:none;";
             
-            picker.oninput = (e) => { 
-                text.value = e.target.value; 
-                updateRealtime(prop, e.target.value); 
-            };
+            picker.oninput = (e) => { text.value = e.target.value; updateRealtime(prop, e.target.value); };
             text.oninput = (e) => { 
                 updateRealtime(prop, e.target.value); 
-                // 正しいHexが入力されたらピッカーも更新
                 if(e.target.value.startsWith('#') && e.target.value.length === 7) picker.value = e.target.value; 
             };
             wrap.append(picker, text); row.appendChild(wrap);
             return row;
         };
 
-        // --- 数値+単位入力 ---
+        // --- Value Unit Input ---
         const createValueUnit = (label, prop) => {
             const row = document.createElement('div'); row.innerHTML = `<label style="display:block; font-size:12px; color:#666; margin-bottom:3px;">${label}</label>`;
             const { num, unit } = parseValue(getVal(prop));
             const group = document.createElement('div'); group.style.cssText = "display:flex; border:1px solid #ccc; border-radius:3px; background:white;";
             
             const numIn = document.createElement('input'); 
-            numIn.type = "number"; 
-            numIn.value = num; 
+            numIn.type = "number"; numIn.value = num; 
             numIn.style.cssText = "flex:1; border:none; padding:5px; font-size:12px; outline:none;";
             
             const unitSel = document.createElement('select'); 
             unitSel.style.cssText = "border:none; border-left:1px solid #eee; background:#f9f9f9; font-size:11px; outline:none;";
-            
-            // ★修正: pxデフォルト
-            ['px', 'rem', 'em', '%', 'pt', '-'].forEach(u => {
+            ['px', '%', 'rem', 'em', 'vw', 'vh', 'auto', '-'].forEach(u => {
                 const opt = document.createElement('option'); opt.value = u === '-' ? '' : u; opt.innerText = u; 
                 if(u === unit) opt.selected = true; 
-                if(u === 'px' && unit === 'auto' && num === '') opt.selected = true; // デフォルト対応
+                if(u === 'px' && unit === 'auto' && num === '') opt.selected = true; 
                 unitSel.appendChild(opt);
             });
             
@@ -363,23 +338,184 @@ export function renderCssEditor(container) {
                 if (n === '') updateRealtime(prop, ''); 
                 else updateRealtime(prop, n + u); 
             };
-            
-            numIn.oninput = apply; 
-            unitSel.onchange = apply;
+            numIn.oninput = apply; unitSel.onchange = apply;
             group.append(numIn, unitSel); row.appendChild(group);
             return row;
         };
 
-        form.appendChild(createBoxControl("移動 (Margin)", "margin", "#fff8e1"));
-        form.appendChild(createBoxControl("余白 (Padding)", "padding", "#e8f5e9"));
+        // --- Select Input ---
+        const createSelect = (label, prop, options) => {
+            const row = document.createElement('div');
+            row.innerHTML = `<label style="display:block; font-size:12px; color:#666; margin-bottom:3px;">${label}</label>`;
+            const sel = document.createElement('select');
+            sel.style.cssText = "width:100%; padding:5px; border:1px solid #ccc; border-radius:3px; background:white; font-size:12px;";
+            const cur = getVal(prop);
+            options.forEach(o => {
+                const opt = document.createElement('option'); opt.value = o; opt.innerText = o;
+                if(cur === o) opt.selected = true;
+                sel.appendChild(opt);
+            });
+            sel.onchange = (e) => updateRealtime(prop, e.target.value);
+            row.appendChild(sel);
+            return row;
+        };
+
+        // --- Checkbox (Bold) ---
+        const createCheckbox = (label, prop, checkedVal, uncheckedVal) => {
+            const row = document.createElement('div'); 
+            row.style.cssText = "display:flex; align-items:center; gap:8px; margin-top:5px;";
+            const chk = document.createElement('input'); chk.type = "checkbox";
+            const cur = getVal(prop);
+            chk.checked = (cur === checkedVal || cur === '700' || cur === 'bold');
+            
+            chk.onchange = (e) => updateRealtime(prop, e.target.checked ? checkedVal : uncheckedVal);
+            
+            const txt = document.createElement('label'); txt.innerText = label; txt.style.fontSize="12px";
+            row.append(chk, txt);
+            return row;
+        };
+
+        // --- Slider (Opacity) ---
+        const createSlider = (label, prop, min, max, step) => {
+            const row = document.createElement('div');
+            row.innerHTML = `<label style="display:block; font-size:12px; color:#666; margin-bottom:3px;">${label}</label>`;
+            const wrap = document.createElement('div'); wrap.style.cssText = "display:flex; align-items:center; gap:10px;";
+            const range = document.createElement('input'); range.type = "range"; range.min=min; range.max=max; range.step=step;
+            const cur = getVal(prop);
+            range.value = (cur === '') ? 1 : cur;
+            range.style.flex = "1";
+
+            const numDisp = document.createElement('span'); numDisp.style.fontSize="12px"; numDisp.style.width="30px";
+            numDisp.innerText = range.value;
+
+            range.oninput = (e) => {
+                numDisp.innerText = e.target.value;
+                updateRealtime(prop, e.target.value);
+            };
+            wrap.append(range, numDisp); row.appendChild(wrap);
+            return row;
+        };
+
+        // --- Box Shadow Control (with Transparency) ---
+        const createShadowControl = () => {
+            const wrapper = document.createElement('div');
+            wrapper.style.cssText = "background:#f3e5f5; padding:10px; border-radius:5px; border:1px solid #ddd;";
+            wrapper.innerHTML = `<strong style="display:block; font-size:13px; margin-bottom:10px; color:#333;">影 (Box Shadow)</strong>`;
+
+            // 値のパース (簡易版: 10px 10px 5px #000000)
+            const current = getVal('box-shadow');
+            // 正規表現で X, Y, Blur, Color を抽出（厳密ではないがエディタ生成分には対応）
+            let x='0', y='0', blur='0', color='#000000', opacity='1';
+            
+            if (current && current !== 'none') {
+                // rgb(...) などのカラーが先に来る場合や後に来る場合など複雑だが、
+                // 基本的に生成ツールは "x y blur color" の順で作ると仮定
+                // 色を先に抜く
+                let cMatch = current.match(/(#[0-9a-fA-F]{3,8}|rgba?\([\d\s,.]+\))/);
+                if (cMatch) {
+                    color = cMatch[0];
+                    if (color.startsWith('rgba')) {
+                        const aMatch = color.match(/,\s*([\d\.]+)\s*\)/);
+                        if(aMatch) opacity = aMatch[1];
+                        color = rgbToHex(color); // ピッカー用にHex化
+                    }
+                }
+                const nums = current.replace(cMatch ? cMatch[0] : '', '').match(/(-?\d+)/g);
+                if (nums) {
+                    if(nums[0]) x = nums[0];
+                    if(nums[1]) y = nums[1];
+                    if(nums[2]) blur = nums[2];
+                }
+            }
+
+            const grid = document.createElement('div');
+            grid.style.cssText = "display:grid; grid-template-columns: 1fr 1fr 1fr; gap:5px; margin-bottom:10px;";
+            
+            const createNum = (lbl, def) => {
+                const dv = document.createElement('div');
+                dv.innerHTML = `<span style="font-size:10px;color:#666;">${lbl}</span>`;
+                const inp = document.createElement('input'); inp.type="number"; inp.value=def; 
+                inp.style.cssText="width:100%; border:1px solid #ccc; padding:3px; border-radius:3px;";
+                return { div: dv, inp: inp };
+            };
+
+            const xIn = createNum('横ズレ', x);
+            const yIn = createNum('縦ズレ', y);
+            const bIn = createNum('広がり', blur);
+            
+            grid.append(xIn.div, yIn.div, bIn.div);
+            wrapper.appendChild(grid);
+
+            // 色と透明度
+            const colorRow = document.createElement('div');
+            colorRow.innerHTML = `<span style="font-size:10px;color:#666;display:block;margin-bottom:2px;">影の色 & 透明度</span>`;
+            const cWrap = document.createElement('div'); cWrap.style.cssText="display:flex; align-items:center; gap:5px;";
+            
+            const picker = document.createElement('input'); picker.type="color"; picker.value=color;
+            picker.style.cssText = "border:none; width:30px; height:30px; cursor:pointer;";
+            
+            const opRange = document.createElement('input'); opRange.type="range"; opRange.min=0; opRange.max=1; opRange.step=0.01; opRange.value=opacity;
+            opRange.style.flex="1";
+            
+            cWrap.append(picker, opRange);
+            colorRow.appendChild(cWrap);
+            wrapper.appendChild(colorRow);
+
+            const applyShadow = () => {
+                const rgb = hexToRgbObj(picker.value);
+                const rgba = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${opRange.value})`;
+                // x px y px blur px rgba(...)
+                const val = `${xIn.inp.value}px ${yIn.inp.value}px ${bIn.inp.value}px ${rgba}`;
+                updateRealtime('box-shadow', val);
+            };
+
+            xIn.inp.oninput = applyShadow;
+            yIn.inp.oninput = applyShadow;
+            bIn.inp.oninput = applyShadow;
+            picker.oninput = applyShadow;
+            opRange.oninput = applyShadow;
+
+            return wrapper;
+        };
+
+        // ========== UIの構築 ==========
+
+        // 1. サイズ
+        const sizeGroup = document.createElement('div'); sizeGroup.style.cssText = "display:grid; grid-template-columns:1fr 1fr; gap:10px;";
+        sizeGroup.appendChild(createValueUnit("横幅 (Width)", "width"));
+        sizeGroup.appendChild(createValueUnit("縦幅 (Height)", "height"));
+        form.appendChild(sizeGroup);
+
+        // 2. マージン・パディング
+        form.appendChild(create5WayControl("移動 (Margin)", "margin", "#fff8e1"));
+        form.appendChild(create5WayControl("余白 (Padding)", "padding", "#e8f5e9"));
+        
+        // 3. 線 (Border)
+        const borderWrap = document.createElement('div'); borderWrap.style.cssText="border:1px solid #ddd; padding:10px; border-radius:5px; background:#fff3e0;";
+        borderWrap.innerHTML = `<strong style="display:block; font-size:13px; margin-bottom:10px; color:#333;">線 (Border)</strong>`;
+        const bStyleGrid = document.createElement('div'); bStyleGrid.style.cssText="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;";
+        bStyleGrid.appendChild(createSelect("種類", "border-style", ['none', 'solid', 'dashed', 'dotted', 'double']));
+        bStyleGrid.appendChild(createColorInput("線の色", "border-color"));
+        borderWrap.appendChild(bStyleGrid);
+        // 5方向の線の太さ (border-{side}-width)
+        borderWrap.appendChild(create5WayControl("太さ (Width)", "border", "transparent", (side) => `border-${side}-width`));
+        form.appendChild(borderWrap);
+
+        // 4. フォント・色
         const colorGroup = document.createElement('div'); colorGroup.style.cssText = "display:grid; grid-template-columns:1fr 1fr; gap:10px;";
         colorGroup.appendChild(createColorInput("文字色", "color"));
         colorGroup.appendChild(createColorInput("背景色", "background-color"));
         form.appendChild(colorGroup);
+
         const fontGroup = document.createElement('div'); fontGroup.style.cssText = "display:grid; grid-template-columns:1fr 1fr; gap:10px;";
         fontGroup.appendChild(createValueUnit("文字サイズ", "font-size"));
         fontGroup.appendChild(createValueUnit("行の高さ", "line-height"));
         form.appendChild(fontGroup);
+        form.appendChild(createCheckbox("文字を太くする (Bold)", "font-weight", "bold", "normal"));
+
+        // 5. エフェクト (影・透明度)
+        form.appendChild(createShadowControl());
+        form.appendChild(createSlider("全体の透明度 (Opacity)", "opacity", 0, 1, 0.1));
 
         content.appendChild(form);
     };
@@ -388,11 +524,8 @@ export function renderCssEditor(container) {
         content.innerHTML = "";
         const ta = document.createElement('textarea');
         ta.style.cssText = "width:100%; height:300px; font-family:monospace; padding:10px; border:1px solid #ddd; line-height:1.4;";
-        
-        // JSONのCSSデータを表示 (整形して表示)
         const currentCss = state.cssData[targetKey] ? state.cssData[targetKey].css : "";
         ta.value = `${state.activeCssSelector} {\n  ${currentCss.replace(/; /g, ";\n  ")}\n}`;
-        
         const btn = document.createElement('button');
         btn.innerText = "適用";
         btn.style.cssText = "width:100%; padding:10px; background:#2196F3; color:white; border:none; margin-top:10px; cursor:pointer; border-radius:3px;";
@@ -403,7 +536,7 @@ export function renderCssEditor(container) {
                 applyCssFromData();
                 saveCssData(state.cssData);
             } else {
-                alert("CSS構文エラー: { } で囲んでください");
+                alert("CSS構文エラー");
             }
         };
         content.append(ta, btn);
