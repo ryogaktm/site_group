@@ -205,67 +205,92 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- D&Dアップロード機能 ---
-    function handleDragOver(e) {
-        const chk = document.getElementById('toggle-all-files');
-        if (!chk || !chk.checked) return;
+// --- D&Dアップロード機能 (修正版) ---
+function handleDragOver(e) {
+    // 「すべてのファイルを表示」にチェックがない場合は動作させない
+    const chk = document.getElementById('toggle-all-files');
+    if (!chk || !chk.checked) return;
 
-        e.preventDefault();
-        e.stopPropagation();
-        this.classList.add('drag-over');
-    }
+    e.preventDefault();
+    e.stopPropagation();
+    this.classList.add('drag-over');
+}
 
-    function handleDragLeave(e) {
-        const chk = document.getElementById('toggle-all-files');
-        if (!chk || !chk.checked) return;
+function handleDragLeave(e) {
+    const chk = document.getElementById('toggle-all-files');
+    if (!chk || !chk.checked) return;
 
-        e.preventDefault();
-        e.stopPropagation();
-        this.classList.remove('drag-over');
-    }
+    e.preventDefault();
+    e.stopPropagation();
+    this.classList.remove('drag-over');
+}
 
-    async function handleDrop(e) {
-        const chk = document.getElementById('toggle-all-files');
-        if (!chk || !chk.checked) return;
+async function handleDrop(e) {
+    const chk = document.getElementById('toggle-all-files');
+    if (!chk || !chk.checked) return;
 
-        e.preventDefault();
-        e.stopPropagation();
-        this.classList.remove('drag-over');
+    e.preventDefault();
+    e.stopPropagation();
+    this.classList.remove('drag-over');
 
-        const files = e.dataTransfer.files;
-        if (files.length === 0) return;
+    const files = e.dataTransfer.files;
+    if (files.length === 0) return;
 
-        const folderPath = this.getAttribute('data-path');
-        if (!confirm(`"${folderPath}" フォルダに ${files.length} 個のファイルをアップロードしますか？`)) return;
-
-        const formData = new FormData();
-        formData.append('dir', folderPath);
-        for (let i = 0; i < files.length; i++) {
-            formData.append('files[]', files[i]);
-        }
-
-        try {
-            const originalText = this.innerText;
-            this.style.opacity = "0.5"; 
-
-            const res = await fetch('?action=upload_file', {
-                method: 'POST',
-                body: formData
-            });
-            const data = await res.json();
-
-            this.style.opacity = "1";
-
-            if (res.ok) {
-                await reloadTree();
-            } else {
-                alert("エラー: " + data.msg);
-            }
-        } catch (err) {
-            alert("アップロードエラー");
-            console.error(err);
-            location.reload();
+    // ▼ 今回の追加ロジック: ZIPが含まれているか判定
+    let hasZip = false;
+    let zipName = "";
+    for (let i = 0; i < files.length; i++) {
+        if (files[i].name.toLowerCase().endsWith('.zip')) {
+            hasZip = true;
+            zipName = files[i].name;
+            break;
         }
     }
+
+    // ドロップされた場所のパスを取得
+    let folderPath = this.getAttribute('data-path');
+    let confirmMsg = "";
+
+    // ▼ ZIPなら強制的にルート(.)にする分岐
+    if (hasZip) {
+        folderPath = '.'; // adminの親(ルート)を指す
+        confirmMsg = `ZIPファイル (${zipName}) を検知しました。\n\nフォルダ指定を無視して、\n「サイトのルート階層」に解凍・配置しますか？`;
+    } else {
+        confirmMsg = `"${folderPath}" フォルダに ${files.length} 個のファイルをアップロードしますか？`;
+    }
+
+    if (!confirm(confirmMsg)) return;
+
+    const formData = new FormData();
+    formData.append('dir', folderPath);
+    for (let i = 0; i < files.length; i++) {
+        formData.append('files[]', files[i]);
+    }
+
+    try {
+        this.style.opacity = "0.5"; // 処理中表示
+
+        const res = await fetch('?action=upload_file', {
+            method: 'POST',
+            body: formData
+        });
+        const data = await res.json();
+
+        this.style.opacity = "1";
+
+        if (res.ok) {
+            // 成功したらツリーを再読み込みして反映
+            alert(data.msg);
+            await reloadTree();
+        } else {
+            alert("エラー: " + data.msg);
+        }
+    } catch (err) {
+        alert("アップロードエラーが発生しました");
+        console.error(err);
+        location.reload();
+    }
+}
 
     // ツリー再読み込み
     async function reloadTree() {
