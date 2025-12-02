@@ -436,6 +436,7 @@ export function renderCssEditor(container) {
                 dv.innerHTML = `<span style="font-size:10px;color:#666;">${lbl}</span>`;
                 const inp = document.createElement('input'); inp.type="number"; inp.value=def; 
                 inp.style.cssText="width:100%; border:1px solid #ccc; padding:3px; border-radius:3px;";
+                dv.appendChild(inp);
                 return { div: dv, inp: inp };
             };
 
@@ -499,6 +500,11 @@ export function renderCssEditor(container) {
         borderWrap.appendChild(bStyleGrid);
         // 5方向の線の太さ (border-{side}-width)
         borderWrap.appendChild(create5WayControl("太さ (Width)", "border", "transparent", (side) => `border-${side}-width`));
+
+        //  丸み (Border Radius)
+        borderWrap.appendChild(document.createElement('div')).style.marginBottom = "10px"; // スペーサー
+        borderWrap.appendChild(createValueUnit("角の丸み (Border Radius)", "border-radius"));
+
         form.appendChild(borderWrap);
 
         // 4. フォント・色
