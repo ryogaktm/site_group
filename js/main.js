@@ -416,22 +416,38 @@ function showSelectorSelectMenu(target, x, y) {
     }
 
     // 2. Class (ここを書き換えました)
-    if (target.classList.length > 0) {
-        target.classList.forEach(cls => {
-            let labelText;
-            
-            // ラベルがある場合: "赤文字 (.cls_xxxx)" のようにラベルを先頭にする
-            if (state.cssData[cls] && state.cssData[cls].label) {
-                labelText = `${state.cssData[cls].label} ( .${cls} )`;
-            } else {
-                // ラベルがない場合: "Class: .cls_xxxx"
-                labelText = `Class: .${cls}`;
-            }
-            
-            actions.push({ label: labelText, handler: () => openCSSEditor('.' + cls) });
-        });
-    }
+   // 2. Class
+   if (target.classList.length > 0) {
+    target.classList.forEach(cls => {
+        let labelText;
+        const isCustom = cls.startsWith('cls_'); // ツールで作ったクラスか判定
 
+        // ラベルがある場合: "赤文字 (.cls_xxxx)"
+        if (state.cssData[cls] && state.cssData[cls].label) {
+            labelText = `${state.cssData[cls].label} ( .${cls} )`;
+        } else {
+            // ラベルがない場合: "Class: .cls_xxxx"
+            labelText = `Class: .${cls}`;
+        }
+        
+        // 編集メニュー
+        actions.push({ label: `✏️ 編集: ${labelText}`, handler: () => openCSSEditor('.' + cls) });
+
+        // ★追加: 削除 (ツールで作ったCSSのみ)
+        if (isCustom) {
+            actions.push({
+                label: `🗑️ 解除: ${labelText}`,
+                handler: () => {
+                    if(confirm(`この要素から .${cls} を外しますか？\n(設定データ自体は残ります)`)) {
+                        pushHistory();
+                        target.classList.remove(cls);
+                        hideHighlight();
+                    }
+                }
+            });
+        }
+    });
+}
     // 3. Tag
     const tagSel = target.tagName.toLowerCase();
     actions.push({ label: `Tag: ${tagSel} (すべての${tagSel}に適用)`, handler: () => openCSSEditor(tagSel) });
