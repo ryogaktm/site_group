@@ -425,33 +425,113 @@ const createCornerControl = (title, bgColor) => {
     return wrapper;
 };
 
-        // --- Color Input (Hex) ---
-        const createColorInput = (label, prop) => {
-            const row = document.createElement('div'); row.innerHTML = `<label style="display:block; font-size:12px; color:#666; margin-bottom:3px;">${label}</label>`;
-            const wrap = document.createElement('div'); wrap.style.cssText = "display:flex; align-items:center; gap:5px; border:1px solid #ccc; padding:3px; border-radius:3px; background:white;";
-            
-            let currentVal = getVal(prop);
-            const hexVal = rgbToHex(currentVal); 
+     
+// --- カラーピッカーに透明度スライダーを追加 ---
+const createColorInput = (label, prop) => {
+    // 全体を囲む枠
+    const container = document.createElement('div');
+    container.innerHTML = `<label style="display:block; font-size:12px; color:#666; margin-bottom:3px;">${label}</label>`;
 
-            const picker = document.createElement('input'); 
-            picker.type = "color"; 
-            picker.style.cssText = "width:24px; height:24px; border:none; padding:0; cursor:pointer; background:none;";
-            picker.value = hexVal;
+    // --- 1段目: 色選択とテキスト入力 ---
+    const colorWrap = document.createElement('div');
+    colorWrap.style.cssText = "display:flex; align-items:center; gap:5px; border:1px solid #ccc; padding:3px; border-radius:3px; background:white; margin-bottom:5px;";
+    
+    let currentVal = getVal(prop);
+    
+    // 現在の透明度を抽出 (rgbaならその値、それ以外は1)
+    let currentOpacity = '1';
+    if (currentVal.startsWith('rgba')) {
+        const match = currentVal.match(/,\s*([\d\.]+)\s*\)/);
+        if (match) currentOpacity = match[1];
+    }
 
-            const text = document.createElement('input'); 
-            text.type = "text"; 
-            text.value = currentVal.startsWith('rgb') ? hexVal : currentVal; 
-            text.placeholder = "#ffffff"; 
-            text.style.cssText = "flex:1; border:none; font-size:12px; outline:none;";
-            
-            picker.oninput = (e) => { text.value = e.target.value; updateRealtime(prop, e.target.value); };
-            text.oninput = (e) => { 
-                updateRealtime(prop, e.target.value); 
-                if(e.target.value.startsWith('#') && e.target.value.length === 7) picker.value = e.target.value; 
-            };
-            wrap.append(picker, text); row.appendChild(wrap);
-            return row;
-        };
+    const hexVal = rgbToHex(currentVal); 
+
+    const picker = document.createElement('input'); 
+    picker.type = "color"; 
+    picker.style.cssText = "width:24px; height:24px; border:none; padding:0; cursor:pointer; background:none;";
+    picker.value = hexVal;
+
+    const text = document.createElement('input'); 
+    text.type = "text"; 
+    text.value = currentVal; // 元の値を表示 (rgbaなど)
+    text.style.cssText = "flex:1; border:none; font-size:12px; outline:none;";
+    
+    colorWrap.append(picker, text);
+    container.appendChild(colorWrap);
+
+    // --- 2段目: 透明度スライダー ---
+    const opacityWrap = document.createElement('div');
+    opacityWrap.style.cssText = "display:flex; align-items:center; gap:8px; padding-left:2px;";
+    
+    const opLabel = document.createElement('span');
+    opLabel.innerText = "透明度:";
+    opLabel.style.cssText = "font-size:10px; color:#999;";
+    
+    const slider = document.createElement('input');
+    slider.type = "range";
+    slider.min = 0;
+    slider.max = 1;
+    slider.step = 0.01;
+    slider.value = currentOpacity;
+    slider.style.cssText = "flex:1; height:4px; cursor:pointer;";
+
+    const opValDisp = document.createElement('span');
+    opValDisp.innerText = currentOpacity;
+    opValDisp.style.cssText = "font-size:10px; color:#666; width:25px; text-align:right;";
+
+    opacityWrap.append(opLabel, slider, opValDisp);
+    container.appendChild(opacityWrap);
+
+    // --- 更新ロジック ---
+    const update = () => {
+        const hex = picker.value;
+        const alpha = slider.value;
+        opValDisp.innerText = alpha;
+
+        let finalColor;
+        if (alpha == 1) {
+            finalColor = hex;
+        } else {
+            const rgb = hexToRgbObj(hex);
+            finalColor = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+        }
+
+        text.value = finalColor;
+        updateRealtime(prop, finalColor);
+    };
+
+    picker.oninput = update;
+    slider.oninput = update;
+
+    // テキスト直接入力時の同期処理
+    text.oninput = (e) => {
+        const val = e.target.value;
+        updateRealtime(prop, val);
+
+        // もし正しい形式ならピッカーやスライダーも同期させる
+        if (val.startsWith('#')) {
+            picker.value = val;
+            slider.value = 1;
+            opValDisp.innerText = '1';
+        } else if (val.startsWith('rgba')) {
+             const h = rgbToHex(val);
+             picker.value = h;
+             const match = val.match(/,\s*([\d\.]+)\s*\)/);
+             if (match) {
+                 slider.value = match[1];
+                 opValDisp.innerText = match[1];
+             }
+        } else if (val.startsWith('rgb')) {
+             const h = rgbToHex(val);
+             picker.value = h;
+             slider.value = 1;
+             opValDisp.innerText = '1';
+        }
+    };
+
+    return container;
+};
 
         // --- Value Unit Input ---
         const createValueUnit = (label, prop) => {
