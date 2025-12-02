@@ -140,7 +140,11 @@ export async function showComponentSelector(onSelect) {
     const content = document.createElement('div');
     content.style.cssText = "background:white;padding:20px;width:80%;max-width:800px;max-height:80%;display:flex;flex-direction:column;border-radius:5px;";
     
-    const h3 = document.createElement('h3'); h3.innerText = "挿入するコンポーネントを選択"; h3.style.margin = "0 0 15px 0"; content.appendChild(h3);
+    const h3 = document.createElement('h3'); 
+    h3.innerText = "挿入するコンポーネントを選択"; 
+    h3.style.margin = "0 0 15px 0"; 
+    h3.style.fontSize = "18px";
+    content.appendChild(h3);
     const ul = document.createElement('ul'); ul.style.cssText = "list-style:none;padding:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:15px;margin:0;";
 
     list.forEach(comp => {
@@ -149,7 +153,7 @@ export async function showComponentSelector(onSelect) {
         li.onmouseenter = () => li.style.transform = "scale(1.02)"; li.onmouseleave = () => li.style.transform = "scale(1)";
         li.onclick = () => { onSelect(comp); overlay.remove(); };
         const thumb = document.createElement('div'); thumb.style.cssText = "height:100px;background:#eee;display:flex;justify-content:center;align-items:center;";
-        if (comp.thumbnail) thumb.innerHTML = `<img src="${comp.thumbnail}" style="width:100%;height:100%;object-fit:contain;">`; else thumb.innerText = "No Image";
+        if (comp.thumbnail) thumb.innerHTML = `<img src="../admin/${comp.thumbnail}" style="width:100%;height:100%;object-fit:contain;">`; else thumb.innerText = "No Image";
         const info = document.createElement('div'); info.style.padding = "8px"; info.style.fontSize = "13px"; info.innerHTML = `<strong>${comp.name}</strong>`;
         li.appendChild(thumb); li.appendChild(info); ul.appendChild(li);
     });

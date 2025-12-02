@@ -212,9 +212,24 @@ const renderEasyUI = () => {
     const applyBtn = document.createElement('button');
         applyBtn.innerText = "適用";
         applyBtn.style.cssText = "width:100%; padding:10px; background:#2196F3; color:white; border:none; margin-top:20px; cursor:pointer; border-radius:3px; font-weight:bold;";
-        applyBtn.onclick = () => {
-            saveCssData(state.cssData);
-            //alert("適用しました");
+        
+        applyBtn.onclick = async () => {
+            // ★修正点1: ボタンを押した瞬間に、現在フォーカスがある入力欄の変更を確定させる
+            if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+                document.activeElement.blur(); 
+            }
+    
+            // 少し待ってから保存（blurイベントの完了を待つ）
+            setTimeout(async () => {
+                applyBtn.innerText = "保存中...";
+                applyBtn.disabled = true;
+                
+                await saveCssData(state.cssData);
+                
+                applyBtn.innerText = "適用して保存";
+                applyBtn.disabled = false;
+                alert("CSSを保存しました！\n画面右上の「💾 一時保存」も忘れずに行ってください。");
+            }, 100);
         };
         form.appendChild(applyBtn);
 
