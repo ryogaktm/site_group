@@ -95,42 +95,55 @@ export function renderCssEditor(container) {
         return { num: '', unit: 'px' };
     };
 
-// admin/js/css-editor.js の renderEasyUI 関数を修正
+// 入力と同時に画面が変わり、自動で保存される
 
 const renderEasyUI = () => {
     content.innerHTML = "";
     const form = document.createElement('div');
     form.style.cssText = "display:flex; flex-direction:column; gap:20px;";
 
-    // ★追加: ラベル編集フィールド (自動生成クラス .cls_xxxx の場合のみ表示)
+    // ▼ 通信回数を減らすための遅延保存（Debounce）関数
+    let saveTimeout = null;
+    const debouncedSave = () => {
+        if (saveTimeout) clearTimeout(saveTimeout);
+        saveTimeout = setTimeout(() => {
+            saveCssData(state.cssData);
+            // こっそり保存するのでアラートは出しません
+            console.log("CSS Auto Saved"); 
+        }, 1000); // 入力が止まって1秒後にサーバー保存
+    };
+
+    // ▼ 即時反映＆遅延保存を行うラッパー
+    const updateRealtime = (prop, val) => {
+        updateCss(prop, val); // 画面上の見た目を即時更新
+        debouncedSave();      // サーバーへの保存を予約
+    };
+
+    // --- ラベル編集 ---
     if (state.activeCssSelector.startsWith('.cls_')) {
-        const clsKey = state.activeCssSelector.substring(1); // ドット除去
-        
+        const clsKey = state.activeCssSelector.substring(1);
         const labelBox = document.createElement('div');
         labelBox.style.cssText = "background:#f0f8ff; padding:10px; border-radius:5px; border:1px solid #cceeff;";
         labelBox.innerHTML = `<strong style="display:block; font-size:12px; margin-bottom:5px; color:#006699;">ラベル（説明）</strong>`;
         
         const labelInput = document.createElement('input');
         labelInput.type = "text";
-        // 現在のラベルを表示
         labelInput.value = state.cssData[clsKey] ? (state.cssData[clsKey].label || "") : "";
         labelInput.placeholder = "例: 赤いボタン、見出し用など";
         labelInput.style.cssText = "width:100%; padding:5px; border:1px solid #ccc; border-radius:3px; box-sizing:border-box; font-size:13px;";
         
-        // 変更時に保存
+        // ラベルは入力確定時（エンターやフォーカス外れ）に保存でOK
         labelInput.onchange = (e) => {
             if (!state.cssData[clsKey]) state.cssData[clsKey] = { css: "" };
             state.cssData[clsKey].label = e.target.value;
             saveCssData(state.cssData);
         };
-        
         labelBox.appendChild(labelInput);
         form.appendChild(labelBox);
     }
 
-    // --- 以下、既存のコントロール (createBoxControlなどはそのまま) ---
+    // --- ボックス操作 (Margin/Padding) ---
     const createBoxControl = (title, type, bgColor) => {
-        // ... (中身は変更なし) ...
         const wrapper = document.createElement('div');
         wrapper.style.cssText = `background:${bgColor}; padding:10px; border-radius:5px; border:1px solid #ddd;`;
         wrapper.innerHTML = `<strong style="display:block; font-size:13px; margin-bottom:10px; color:#333;">${title}</strong>`;
@@ -146,7 +159,8 @@ const renderEasyUI = () => {
             const inputGroup = document.createElement('div');
             inputGroup.style.cssText = "display:flex; width:100%; border:1px solid #ccc; border-radius:3px; background:white; overflow:hidden;";
             const numIn = document.createElement('input');
-            numIn.type = "number"; numIn.value = num; numIn.style.cssText = "width:100%; border:none; padding:3px; font-size:11px; outline:none;";
+            numIn.type = "number"; numIn.value = num; 
+            numIn.style.cssText = "width:100%; border:none; padding:3px; font-size:11px; outline:none;";
             const unitSel = document.createElement('select');
             unitSel.style.cssText = "border:none; border-left:1px solid #eee; font-size:10px; background:#f9f9f9; outline:none; width:45px;";
             ['px', '%', 'em', 'rem', 'vw', 'vh', 'auto', '-'].forEach(u => {
@@ -154,11 +168,19 @@ const renderEasyUI = () => {
                 if(u === unit || (u === 'auto' && num === '')) opt.selected = true;
                 unitSel.appendChild(opt);
             });
+
+            // 入力イベントで即時反映
             const apply = () => {
                 const n = numIn.value; const u = unitSel.value;
-                if (u === 'auto') updateCss(propName, 'auto'); else if (n === '') updateCss(propName, ''); else updateCss(propName, n + u);
+                if (u === 'auto') updateRealtime(propName, 'auto'); 
+                else if (n === '') updateRealtime(propName, ''); 
+                else updateRealtime(propName, n + u);
             };
-            numIn.onchange = apply; unitSel.onchange = apply;
+            
+            // oninput: キーを打った瞬間 / onchange: セレクトボックス変更時
+            numIn.oninput = apply; 
+            unitSel.onchange = apply;
+            
             inputGroup.append(numIn, unitSel); box.appendChild(inputGroup);
             return box;
         };
@@ -170,6 +192,7 @@ const renderEasyUI = () => {
         return wrapper;
     };
 
+    // --- カラーピッカー ---
     const createColorInput = (label, prop) => {
         const row = document.createElement('div'); row.innerHTML = `<label style="display:block; font-size:12px; color:#666; margin-bottom:3px;">${label}</label>`;
         const wrap = document.createElement('div'); wrap.style.cssText = "display:flex; align-items:center; gap:5px; border:1px solid #ccc; padding:3px; border-radius:3px; background:white;";
@@ -177,12 +200,21 @@ const renderEasyUI = () => {
         const picker = document.createElement('input'); picker.type = "color"; picker.style.cssText = "width:24px; height:24px; border:none; padding:0; cursor:pointer; background:none;";
         if(currentVal.startsWith('#') && currentVal.length === 7) picker.value = currentVal;
         const text = document.createElement('input'); text.type = "text"; text.value = currentVal; text.placeholder = "#ffffff"; text.style.cssText = "flex:1; border:none; font-size:12px; outline:none;";
-        picker.oninput = (e) => { text.value = e.target.value; updateCss(prop, e.target.value); };
-        text.onchange = (e) => { updateCss(prop, e.target.value); if(e.target.value.startsWith('#')) picker.value = e.target.value; };
+        
+        // 色を変えた瞬間に反映
+        picker.oninput = (e) => { 
+            text.value = e.target.value; 
+            updateRealtime(prop, e.target.value); 
+        };
+        text.oninput = (e) => { 
+            updateRealtime(prop, e.target.value); 
+            if(e.target.value.startsWith('#') && e.target.value.length === 7) picker.value = e.target.value; 
+        };
         wrap.append(picker, text); row.appendChild(wrap);
         return row;
     };
 
+    // --- 数値+単位入力 ---
     const createValueUnit = (label, prop) => {
         const row = document.createElement('div'); row.innerHTML = `<label style="display:block; font-size:12px; color:#666; margin-bottom:3px;">${label}</label>`;
         const { num, unit } = parseValue(getVal(prop));
@@ -192,8 +224,15 @@ const renderEasyUI = () => {
         ['px', 'rem', 'em', '%', 'pt', '-'].forEach(u => {
             const opt = document.createElement('option'); opt.value = u === '-' ? '' : u; opt.innerText = u; if(u === unit) opt.selected = true; unitSel.appendChild(opt);
         });
-        const apply = () => { const n = numIn.value; const u = unitSel.value; if (n === '') updateCss(prop, ''); else updateCss(prop, n + u); };
-        numIn.onchange = apply; unitSel.onchange = apply;
+        
+        const apply = () => { 
+            const n = numIn.value; const u = unitSel.value; 
+            if (n === '') updateRealtime(prop, ''); 
+            else updateRealtime(prop, n + u); 
+        };
+        
+        numIn.oninput = apply; 
+        unitSel.onchange = apply;
         group.append(numIn, unitSel); row.appendChild(group);
         return row;
     };
@@ -209,30 +248,7 @@ const renderEasyUI = () => {
     fontGroup.appendChild(createValueUnit("行の高さ", "line-height"));
     form.appendChild(fontGroup);
 
-    const applyBtn = document.createElement('button');
-        applyBtn.innerText = "適用";
-        applyBtn.style.cssText = "width:100%; padding:10px; background:#2196F3; color:white; border:none; margin-top:20px; cursor:pointer; border-radius:3px; font-weight:bold;";
-        
-        applyBtn.onclick = async () => {
-            // ★修正点1: ボタンを押した瞬間に、現在フォーカスがある入力欄の変更を確定させる
-            if (document.activeElement && document.activeElement.tagName === 'INPUT') {
-                document.activeElement.blur(); 
-            }
-    
-            // 少し待ってから保存（blurイベントの完了を待つ）
-            setTimeout(async () => {
-                applyBtn.innerText = "保存中...";
-                applyBtn.disabled = true;
-                
-                await saveCssData(state.cssData);
-                
-                applyBtn.innerText = "適用して保存";
-                applyBtn.disabled = false;
-                alert("CSSを保存しました！\n画面右上の「💾 一時保存」も忘れずに行ってください。");
-            }, 100);
-        };
-        form.appendChild(applyBtn);
-
+    // ★適用ボタンは削除しました
 
     content.appendChild(form);
 };
