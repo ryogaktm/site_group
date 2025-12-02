@@ -343,7 +343,8 @@ if ($action === 'download_zip') {
     }
 }
 
-// 15. ファイルアップロード (D&D用)
+
+// 15. ファイルアップロード (D&D用) + ZIP自動解凍
 if ($action === 'upload_file' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $target_dir_rel = $_POST['dir'] ?? '';
 
@@ -365,6 +366,7 @@ if ($action === 'upload_file' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $uploaded_count = 0;
     $errors = [];
+    $messages = [];
 
     // 複数ファイル対応
     if (isset($_FILES['files'])) {
@@ -378,6 +380,28 @@ if ($action === 'upload_file' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if (move_uploaded_file($files['tmp_name'][$i], $destination)) {
                     @chmod($destination, 0666);
+
+                    // --- ★ZIP自動解凍ロジック ---
+                    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+                    if ($ext === 'zip') {
+                        $zip = new ZipArchive;
+                        if ($zip->open($destination) === TRUE) {
+                            // その場に展開
+                            if ($zip->extractTo($target_dir)) {
+                                $messages[] = "📦 $name を展開しました";
+                                $zip->close();
+                                // 元のZIPファイルは削除（問答無用で展開するため）
+                                unlink($destination);
+                            } else {
+                                $errors[] = "$name の展開に失敗";
+                                $zip->close();
+                            }
+                        } else {
+                            $errors[] = "$name を開けませんでした";
+                        }
+                    }
+                    // --------------------------
+
                     $uploaded_count++;
                 } else {
                     $errors[] = "$name の移動に失敗";
@@ -389,7 +413,12 @@ if ($action === 'upload_file' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($uploaded_count > 0) {
-        echo json_encode(['msg' => "$uploaded_count 個のファイルをアップロードしました"]);
+        // メッセージを整形
+        $msg = "$uploaded_count 個のファイルをアップロードしました。";
+        if (!empty($messages)) {
+            $msg .= "\n" . implode("\n", $messages);
+        }
+        echo json_encode(['msg' => $msg]);
     } else {
         header('HTTP/1.1 500 Internal Server Error');
         echo json_encode(['msg' => 'アップロードに失敗しました: ' . implode(", ", $errors)]);
