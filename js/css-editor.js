@@ -286,6 +286,145 @@ export function renderCssEditor(container) {
             return wrapper;
         };
 
+
+// ---  4隅コントロール (Border Radius用) ---
+const createCornerControl = (title, bgColor) => {
+    const wrapper = document.createElement('div');
+    wrapper.style.cssText = `background:${bgColor}; padding:10px; border-radius:5px; border:1px solid #ddd; margin-top:10px;`;
+    wrapper.innerHTML = `<strong style="display:block; font-size:13px; margin-bottom:10px; color:#333;">${title}</strong>`;
+    
+    const grid = document.createElement('div');
+    grid.style.cssText = `
+        display: grid; 
+        grid-template-columns: 1fr 1fr 1fr; 
+        grid-template-rows: auto auto auto; 
+        gap: 5px; 
+        align-items: end;
+    `;
+
+    const inputs = {}; 
+
+    // 個別入力作成
+    const createCornerInput = (posLabel, propName, key, col, row) => {
+        const box = document.createElement('div');
+        box.style.cssText = "display:flex; flex-direction:column; align-items:center; width:100%;";
+        
+        const { num, unit } = parseValue(getVal(propName));
+        
+        box.innerHTML = `<span style="font-size:10px;color:#666;margin-bottom:2px;">${posLabel}</span>`;
+        const inputGroup = document.createElement('div');
+        inputGroup.style.cssText = "display:flex; width:100%; border:1px solid #ccc; border-radius:3px; background:white; overflow:hidden;";
+        
+        const numIn = document.createElement('input');
+        numIn.type = "number"; numIn.value = num; 
+        numIn.style.cssText = "width:100%; border:none; padding:3px; font-size:11px; outline:none; min-width:0;";
+        
+        const unitSel = document.createElement('select');
+        unitSel.style.cssText = "border:none; border-left:1px solid #eee; font-size:10px; background:#f9f9f9; outline:none; width:40px; flex-shrink:0;";
+        ['px', '%', 'rem', 'em', 'auto', '-'].forEach(u => {
+            const opt = document.createElement('option'); opt.value = u === '-' ? '' : u; opt.innerText = u;
+            if(u === unit || (u === 'px' && num === '' && unit === 'auto')) opt.selected = true;
+            if(u === unit) opt.selected = true;
+            unitSel.appendChild(opt);
+        });
+
+        const apply = () => {
+            const n = numIn.value; const u = unitSel.value;
+            let finalVal = '';
+            if (u === 'auto') finalVal = 'auto';
+            else if (n !== '') finalVal = n + u;
+            updateRealtime(propName, finalVal);
+            updateCenterDisplay();
+        };
+        
+        numIn.oninput = apply; unitSel.onchange = apply;
+        inputGroup.append(numIn, unitSel); box.appendChild(inputGroup);
+        
+        // グリッド配置
+        box.style.gridColumn = col;
+        box.style.gridRow = row;
+
+        inputs[key] = { numIn, unitSel };
+        return box;
+    };
+
+    // 真ん中作成
+    const createCenterInput = () => {
+        const box = document.createElement('div');
+        box.style.cssText = "display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%;";
+        box.style.gridColumn = "2 / 3"; 
+        box.style.gridRow = "2 / 3";
+
+        box.innerHTML = `<span style="font-size:10px;color:#333;font-weight:bold;margin-bottom:2px;">ALL</span>`;
+        const inputGroup = document.createElement('div');
+        inputGroup.style.cssText = "display:flex; width:100%; border:2px solid #2196F3; border-radius:3px; background:white; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.1);";
+        
+        const numIn = document.createElement('input');
+        numIn.type = "number"; numIn.placeholder = "--";
+        numIn.style.cssText = "width:100%; border:none; padding:3px; font-size:11px; outline:none; text-align:center; font-weight:bold; min-width:0;";
+        
+        const unitSel = document.createElement('select');
+        unitSel.style.cssText = "border:none; border-left:1px solid #eee; font-size:10px; background:#f0f8ff; outline:none; width:45px;";
+        ['px', '%', 'rem', 'em', 'auto'].forEach(u => {
+            const opt = document.createElement('option'); opt.value = u; opt.innerText = u;
+            unitSel.appendChild(opt);
+        });
+
+        const applyAll = () => {
+            const n = numIn.value;
+            const u = unitSel.value;
+            if(n === '') return;
+
+            const val = (u === 'auto') ? 'auto' : n + u;
+            ['tl', 'tr', 'bl', 'br'].forEach(k => {
+                inputs[k].numIn.value = n;
+                inputs[k].unitSel.value = u;
+                const props = {
+                    'tl': 'border-top-left-radius',
+                    'tr': 'border-top-right-radius',
+                    'bl': 'border-bottom-left-radius',
+                    'br': 'border-bottom-right-radius'
+                };
+                updateCss(props[k], val);
+            });
+            debouncedSave();
+        };
+
+        numIn.oninput = applyAll;
+        unitSel.onchange = applyAll;
+        inputGroup.append(numIn, unitSel); 
+        box.appendChild(inputGroup);
+        inputs['center'] = { numIn, unitSel };
+        return box;
+    };
+
+    const tl = createCornerInput('左上', 'border-top-left-radius', 'tl', '1 / 2', '1 / 2');
+    const tr = createCornerInput('右上', 'border-top-right-radius', 'tr', '3 / 4', '1 / 2');
+    const bl = createCornerInput('左下', 'border-bottom-left-radius', 'bl', '1 / 2', '3 / 4');
+    const br = createCornerInput('右下', 'border-bottom-right-radius', 'br', '3 / 4', '3 / 4');
+    const center = createCenterInput();
+
+    grid.append(tl, tr, center, bl, br); 
+    wrapper.appendChild(grid);
+
+    const updateCenterDisplay = () => {
+        const t = { n: inputs.tl.numIn.value, u: inputs.tl.unitSel.value };
+        const r = { n: inputs.tr.numIn.value, u: inputs.tr.unitSel.value };
+        const b = { n: inputs.bl.numIn.value, u: inputs.bl.unitSel.value };
+        const l = { n: inputs.br.numIn.value, u: inputs.br.unitSel.value };
+
+        if (t.n !== '' && t.n === r.n && r.n === b.n && b.n === l.n &&
+            t.u === r.u && r.u === b.u && b.u === l.u) {
+            inputs.center.numIn.value = t.n;
+            inputs.center.unitSel.value = t.u;
+        } else {
+            inputs.center.numIn.value = ''; 
+        }
+    };
+    setTimeout(updateCenterDisplay, 0);
+    return wrapper;
+};
+
         // --- Color Input (Hex) ---
         const createColorInput = (label, prop) => {
             const row = document.createElement('div'); row.innerHTML = `<label style="display:block; font-size:12px; color:#666; margin-bottom:3px;">${label}</label>`;
@@ -501,9 +640,8 @@ export function renderCssEditor(container) {
         // 5方向の線の太さ (border-{side}-width)
         borderWrap.appendChild(create5WayControl("太さ (Width)", "border", "transparent", (side) => `border-${side}-width`));
 
-        //  丸み (Border Radius)
-        borderWrap.appendChild(document.createElement('div')).style.marginBottom = "10px"; // スペーサー
-        borderWrap.appendChild(createValueUnit("角の丸み (Border Radius)", "border-radius"));
+      // 丸み (Border Radius) を4隅コントロールに変更
+      borderWrap.appendChild(createCornerControl("角の丸み (Border Radius)", "transparent"));
 
         form.appendChild(borderWrap);
 
