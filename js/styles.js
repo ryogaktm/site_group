@@ -14,7 +14,7 @@ export const VIEW_MODES_CSS = {
             transition: all 0.3s ease;
             width: 1400px !important;
             margin: 0 !important;
-            padding-top: 60px;
+            margin-top: 39px !important;
         }
         body.sidebar-open { margin-left: 0 !important; }
     `
