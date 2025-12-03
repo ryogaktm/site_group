@@ -59,7 +59,6 @@ export function setupToolbar(showCssListCallback) {
 
     toolbar.innerHTML = `<div style="font-weight:bold; margin-right:10px;">🛠️ Editor</div>`;
 
-    // 共通ボタンスタイル
     const btnStyle = `padding: 5px 15px; background: #555; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; transition: background 0.2s;`;
 
     // 1. コンポーネント一覧ボタン
@@ -67,11 +66,14 @@ export function setupToolbar(showCssListCallback) {
     compBtn.innerText = '📦 コンポーネント一覧';
     compBtn.style.cssText = btnStyle;
     compBtn.onclick = () => {
+        // HTMLサイドバーが開いていたら閉じる（排他制御）
+        removeHtmlSidebar();
+        
         const sidebar = document.getElementById('component-sidebar');
-        if (sidebar) removeComponentSidebar();
-        else {
-            removeHtmlSidebar(); // HTMLサイドバーがあれば閉じる
-            showComponentSidebar();
+        if (sidebar) {
+            removeComponentSidebar(); // 既に開いていれば閉じる
+        } else {
+            showComponentSidebar(); // 開く
         }
     };
     toolbar.appendChild(compBtn);
@@ -94,11 +96,14 @@ export function setupToolbar(showCssListCallback) {
     htmlBtn.innerText = '📝 HTMLソースコード';
     htmlBtn.style.cssText = btnStyle;
     htmlBtn.onclick = () => {
+        // コンポーネントサイドバーが開いていたら閉じる（排他制御）
+        removeComponentSidebar();
+
         const sidebar = document.getElementById('html-sidebar');
-        if (sidebar) removeHtmlSidebar();
-        else {
-            removeComponentSidebar(); // コンポーネントサイドバーがあれば閉じる
-            showHtmlSidebar();
+        if (sidebar) {
+            removeHtmlSidebar(); // 既に開いていれば閉じる
+        } else {
+            showHtmlSidebar(); // 開く
         }
     };
     toolbar.appendChild(htmlBtn);

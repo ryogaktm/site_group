@@ -287,6 +287,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         removeComponentSidebar();
         // サイドバーを閉じるだけで再表示はしない
     });
+    showComponentSidebar();
 });
 
 // --- アクションハンドラ (統合版) ---
