@@ -1,6 +1,7 @@
 // admin/js/ui.js
 import { state, undo, redo } from './state.js';
 import { showComponentSidebar, removeComponentSidebar } from './components.js';
+import { showCssSidebar, removeCssSidebar } from './css-editor.js'; 
 
 let activeMenuHandler = null;
 
@@ -51,7 +52,7 @@ export function hideHighlight() {
 }
 
 // --- ツールバー ---
-export function setupToolbar(showCssListCallback) { 
+export function setupToolbar(showCssListCallback) { // showCssListCallbackはもう使いませんが引数は残しておきます
     const uiLayer = document.getElementById('editor-ui-layer');
     const toolbar = document.createElement('div');
     toolbar.id = 'editor-toolbar';
@@ -66,28 +67,26 @@ export function setupToolbar(showCssListCallback) {
     compBtn.innerText = '📦 コンポーネント一覧';
     compBtn.style.cssText = btnStyle;
     compBtn.onclick = () => {
-        // HTMLサイドバーが開いていたら閉じる（排他制御）
         removeHtmlSidebar();
+        removeCssSidebar(); // ★排他制御
         
         const sidebar = document.getElementById('component-sidebar');
-        if (sidebar) {
-            removeComponentSidebar(); // 既に開いていれば閉じる
-        } else {
-            showComponentSidebar(); // 開く
-        }
+        if (sidebar) removeComponentSidebar();
+        else showComponentSidebar();
     };
     toolbar.appendChild(compBtn);
 
-    // 2. CSS一覧ボタン
+    // 2. CSS一覧ボタン (★修正: 新しいサイドバーを開く)
     const cssBtn = document.createElement('button');
     cssBtn.innerText = '🎨 CSS一覧';
     cssBtn.style.cssText = btnStyle;
-    cssBtn.onclick = (e) => {
-        if (typeof showCssListCallback === 'function') {
-            showCssListCallback(e);
-        } else {
-            alert("CSS一覧機能が正しく読み込まれていません");
-        }
+    cssBtn.onclick = () => {
+        removeHtmlSidebar();
+        removeComponentSidebar(); // ★排他制御
+
+        const sidebar = document.getElementById('css-sidebar');
+        if (sidebar) removeCssSidebar();
+        else showCssSidebar(); // 引数なし＝リスト表示
     };
     toolbar.appendChild(cssBtn);
 
@@ -96,15 +95,12 @@ export function setupToolbar(showCssListCallback) {
     htmlBtn.innerText = '📝 HTMLソースコード';
     htmlBtn.style.cssText = btnStyle;
     htmlBtn.onclick = () => {
-        // コンポーネントサイドバーが開いていたら閉じる（排他制御）
         removeComponentSidebar();
+        removeCssSidebar(); // ★排他制御
 
         const sidebar = document.getElementById('html-sidebar');
-        if (sidebar) {
-            removeHtmlSidebar(); // 既に開いていれば閉じる
-        } else {
-            showHtmlSidebar(); // 開く
-        }
+        if (sidebar) removeHtmlSidebar();
+        else showHtmlSidebar();
     };
     toolbar.appendChild(htmlBtn);
 
