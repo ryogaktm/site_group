@@ -204,15 +204,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // --- D&Dアップロード機能 ---
-// --- D&Dアップロード機能 (修正版) ---
+ // --- D&Dアップロード機能 (サイドバー全体対応版) ---
 function handleDragOver(e) {
-    // 「すべてのファイルを表示」にチェックがない場合は動作させない
     const chk = document.getElementById('toggle-all-files');
     if (!chk || !chk.checked) return;
 
     e.preventDefault();
     e.stopPropagation();
+    
+    // フォルダアイコン、またはサイドバー全体にスタイル適用
     this.classList.add('drag-over');
 }
 
@@ -225,6 +225,7 @@ function handleDragLeave(e) {
     this.classList.remove('drag-over');
 }
 
+// --- D&Dアップロード機能 (サイドバー全体対応版) ---
 async function handleDrop(e) {
     const chk = document.getElementById('toggle-all-files');
     if (!chk || !chk.checked) return;
@@ -236,7 +237,7 @@ async function handleDrop(e) {
     const files = e.dataTransfer.files;
     if (files.length === 0) return;
 
-    // ▼ 今回の追加ロジック: ZIPが含まれているか判定
+    // 1. ZIPが含まれているか判定
     let hasZip = false;
     let zipName = "";
     for (let i = 0; i < files.length; i++) {
@@ -247,15 +248,31 @@ async function handleDrop(e) {
         }
     }
 
-    // ドロップされた場所のパスを取得
-    let folderPath = this.getAttribute('data-path');
+    // 2. ドロップされた場所の判定
+    let folderPath = "";
+    const isContainer = (this.id === 'file-list-container'); // 余白（全体）へのドロップか？
+
+    if (isContainer) {
+        // ★余白へのドロップ時: ZIPでなければ何もしない（ファイルは今まで通りフォルダへ）
+        if (!hasZip) return;
+        
+        // ZIPならルート扱い
+        folderPath = '.'; 
+    } else {
+        // ★フォルダアイコンへのドロップ時: そのパスを取得
+        folderPath = this.getAttribute('data-path');
+    }
+
+    // 3. メッセージと処理分岐
     let confirmMsg = "";
 
-    // ▼ ZIPなら強制的にルート(.)にする分岐
     if (hasZip) {
-        folderPath = '.'; // adminの親(ルート)を指す
+        // ZIPならどこに落としてもルートに解凍
+        // (フォルダアイコンに落としても、余白に落としてもルートになります)
+        folderPath = '.'; 
         confirmMsg = `ZIPファイル (${zipName}) を検知しました。\n\nフォルダ指定を無視して、\n「サイトのルート階層」に解凍・配置しますか？`;
     } else {
+        // 通常ファイルの場合（余白ドロップの場合は上でreturnしているのでここには来ない）
         confirmMsg = `"${folderPath}" フォルダに ${files.length} 個のファイルをアップロードしますか？`;
     }
 
@@ -268,7 +285,8 @@ async function handleDrop(e) {
     }
 
     try {
-        this.style.opacity = "0.5"; // 処理中表示
+        // 処理中表示（コンテナの場合は全体、フォルダの場合はその要素）
+        this.style.opacity = "0.5";
 
         const res = await fetch('?action=upload_file', {
             method: 'POST',
@@ -279,7 +297,6 @@ async function handleDrop(e) {
         this.style.opacity = "1";
 
         if (res.ok) {
-            // 成功したらツリーを再読み込みして反映
             alert(data.msg);
             await reloadTree();
         } else {
@@ -288,14 +305,14 @@ async function handleDrop(e) {
     } catch (err) {
         alert("アップロードエラーが発生しました");
         console.error(err);
-        location.reload();
+        this.style.opacity = "1";
     }
 }
 
     // ツリー再読み込み
     async function reloadTree() {
         try {
-            const res = await fetch('?action=reload_tree&file=' + encodeURIComponent(currentFile) + '&t=' + Date.now());
+            const res = await fetch('?action=reload_tree&file=' + encodeURIComponent(window.appConfig.currentFile) + '&t=' + Date.now());
             const html = await res.text();
             document.getElementById('file-tree-root').innerHTML = html;
             rebindEvents();
@@ -304,16 +321,30 @@ async function handleDrop(e) {
         } catch (e) { console.error("Tree reload failed", e); }
     }
 
-    // イベントリスナー再設定
+    // イベントリスナー再設定 (修正: コンテナ全体にもイベントを貼る)
     function rebindEvents() {
+        // 1. 個別のフォルダアイコンへのイベント
         document.querySelectorAll('.droppable-folder').forEach(el => {
             el.removeEventListener('dragover', handleDragOver);
             el.removeEventListener('dragleave', handleDragLeave);
             el.removeEventListener('drop', handleDrop);
+            
             el.addEventListener('dragover', handleDragOver);
             el.addEventListener('dragleave', handleDragLeave);
             el.addEventListener('drop', handleDrop);
         });
+
+        // 2. ★追加: サイドバー全体(コンテナ)へのイベント
+        const container = document.getElementById('file-list-container');
+        if (container) {
+            container.removeEventListener('dragover', handleDragOver);
+            container.removeEventListener('dragleave', handleDragLeave);
+            container.removeEventListener('drop', handleDrop);
+
+            container.addEventListener('dragover', handleDragOver);
+            container.addEventListener('dragleave', handleDragLeave);
+            container.addEventListener('drop', handleDrop);
+        }
     }
 
     // ==========================================================
