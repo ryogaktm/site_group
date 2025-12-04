@@ -7,13 +7,12 @@ export async function showComponentSidebar() {
     const uiLayer = document.getElementById('editor-ui-layer');
     const sidebar = document.createElement('div');
     sidebar.id = 'component-sidebar';
+    // スタイルは元のまま
     sidebar.style.cssText = `position: fixed; top: 40px; right: 0; width: 35%; height: calc(100% - 40px); background: #f8f9fa; border-left: 1px solid #ddd; overflow-y: auto; pointer-events: auto; font-family: sans-serif; box-shadow: -5px 0 15px rgba(0,0,0,0.05); display:flex; flex-direction:column;`;
 
-    if (state.currentSidebarMode === 'css') {
-        renderCssEditor(sidebar);
-    } else {
-        await renderComponentList(sidebar);
-    }
+    // ★修正: CSS編集モード判定を削除し、コンポーネントリスト専用にする
+    await renderComponentList(sidebar);
+    
     uiLayer.appendChild(sidebar);
 }
 

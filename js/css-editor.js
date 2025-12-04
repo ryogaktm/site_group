@@ -50,10 +50,10 @@ export function applyCssFromData() {
 // =========================================================
 
 // サイドバーを表示 (selectorがあれば編集モード、なければリストモード)
+// admin/js/css-editor.js 内の showCssSidebar 関数
 export function showCssSidebar(selector = null) {
     const uiLayer = document.getElementById('editor-ui-layer');
     
-    // 既に開いているサイドバーがあれば取得、なければ作成
     let sidebar = document.getElementById('css-sidebar');
     if (!sidebar) {
         sidebar = document.createElement('div');
@@ -61,13 +61,16 @@ export function showCssSidebar(selector = null) {
         sidebar.style.cssText = `position: fixed; top: 40px; right: 0; width: 28%; height: calc(100% - 40px); background: #f8f9fa; border-left: 1px solid #ddd; overflow-y: auto; pointer-events: auto; font-family: sans-serif; box-shadow: -5px 0 15px rgba(0,0,0,0.05); display:flex; flex-direction:column; z-index: 2147483645;`;
         uiLayer.appendChild(sidebar);
     }
+    
+    document.body.classList.add('sidebar-open'); 
+
+    // ★修正: リスト/編集、どちらに入る場合でも、描画前にコンテナを完全にクリア
+    sidebar.innerHTML = ''; 
 
     if (selector) {
-        // 直接編集モード
         state.activeCssSelector = selector;
         renderCssEditor(sidebar, false);
     } else {
-        // リストモード
         renderCssList(sidebar);
     }
 }

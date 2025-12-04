@@ -9,9 +9,12 @@ import { VIEW_MODES_CSS, COMMON_CSS } from './styles.js';
 // --- ヘルパー関数 ---
 function openCSSEditor(selector) {
     state.activeCssSelector = selector;
-    state.currentSidebarMode = 'css';
+    // ★CSSサイドバーが独立したため、コンポーネントサイドバーへのモード設定は不要
+    // state.currentSidebarMode = 'css';     
     removeComponentSidebar();
-    showComponentSidebar();
+    
+    // ★修正: 新しいCSSサイドバーを「編集モード」で開く
+    showCssSidebar(selector);
 }
 
 function addUniqueClass(el) {
