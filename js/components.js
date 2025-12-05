@@ -1,16 +1,23 @@
 // admin/js/components.js
 import { state, pushHistory } from './state.js';
 import { getComponents, saveComponents, captureElement, saveComponentImage } from './api.js';
-import { renderCssEditor } from './css-editor.js';
+// ★修正: renderCssEditor のインポートを削除（不要なため）
 
 export async function showComponentSidebar() {
     const uiLayer = document.getElementById('editor-ui-layer');
+    
+    // 重複防止
+    if (document.getElementById('component-sidebar')) return;
+
     const sidebar = document.createElement('div');
     sidebar.id = 'component-sidebar';
-    // スタイルは元のまま
-    sidebar.style.cssText = `position: fixed; top: 40px; right: 0; width: 35%; height: calc(100% - 40px); background: #f8f9fa; border-left: 1px solid #ddd; overflow-y: auto; pointer-events: auto; font-family: sans-serif; box-shadow: -5px 0 15px rgba(0,0,0,0.05); display:flex; flex-direction:column;`;
+    // CSSサイドバーと同じく z-index を調整し、右側に配置
+    sidebar.style.cssText = `position: fixed; top: 40px; right: 0; width: 28%; height: calc(100% - 40px); background: #f8f9fa; border-left: 1px solid #ddd; overflow-y: auto; pointer-events: auto; font-family: sans-serif; box-shadow: -5px 0 15px rgba(0,0,0,0.05); display:flex; flex-direction:column; z-index: 2147483645;`;
 
-    // ★修正: CSS編集モード判定を削除し、コンポーネントリスト専用にする
+    // 排他制御用クラス
+    document.body.classList.add('sidebar-open');
+
+    // ★修正: CSSモードかどうかの判定ブロックを削除し、常にコンポーネント一覧を表示する
     await renderComponentList(sidebar);
     
     uiLayer.appendChild(sidebar);
@@ -18,9 +25,11 @@ export async function showComponentSidebar() {
 
 export function removeComponentSidebar() {
     const sidebar = document.getElementById('component-sidebar');
-    if (sidebar) sidebar.remove();
+    if (sidebar) {
+        sidebar.remove();
+        document.body.classList.remove('sidebar-open');
+    }
 }
-
 
 async function renderComponentList(container) {
     const title = document.createElement('h3');
@@ -36,7 +45,6 @@ async function renderComponentList(container) {
         wrapper.innerHTML += "<p style='color:#666; font-size:13px;'>コンポーネントがありません。<br>画面左のサイトから要素を選んで登録してください。</p>";
     } else {
         const ul = document.createElement('ul');
-        // ★修正: 2列グリッド表示に変更
         ul.style.cssText = "list-style:none; padding:0; margin:0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;";
 
         const urlParts = window.location.pathname.split('/');
@@ -55,7 +63,7 @@ async function renderComponentList(container) {
 
             let finalThumbUrl = comp.thumbnail;
             if (finalThumbUrl && !finalThumbUrl.startsWith('data:')) {
-                finalThumbUrl = adminRootUrl + '/' + finalThumbUrl;
+                finalThumbUrl = adminRootUrl + '/' + finalThumbUrl; // パス補正
             }
             
             if (comp.thumbnail) thumbDiv.innerHTML = `<img src="${finalThumbUrl}" style="width:100%; height:100%; object-fit:contain;">`;
@@ -97,28 +105,28 @@ export async function registerComponent(target) {
     uiLayer.appendChild(loading);
 
     try {
-        const compId = Date.now().toString(); // IDを先に生成
-        const base64_data = await captureElement(target); // Base64データ
+        const compId = Date.now().toString(); 
+        const base64_data = await captureElement(target); 
 
-        // 1. サムネイルを外部ファイルとしてサーバーに保存
         const saveResult = await saveComponentImage(compId, base64_data); 
         const thumbnailUrl = saveResult.url; 
 
-        // 2. JSONにデータとファイルパスを保存
         const list = await getComponents();
         list.push({ 
             id: compId, 
             name: name, 
             html: target.outerHTML, 
-            thumbnail: thumbnailUrl, // ★修正: Base64ではなくURLを保存
+            thumbnail: thumbnailUrl, 
             date: new Date().toLocaleString() 
         });
         await saveComponents(list);
         loading.remove();
         alert(`登録完了: ${name}`);
-        if (state.currentSidebarMode === 'component') {
-            removeComponentSidebar(); showComponentSidebar();
-        }
+        
+        // 保存後は再度サイドバーを開き直す（コンポーネントモードとして）
+        removeComponentSidebar(); 
+        showComponentSidebar();
+        
     } catch (e) {
         loading.remove();
         alert("エラーが発生しました: " + e.message);
@@ -149,7 +157,17 @@ export async function showComponentSelector(onSelect) {
         li.onmouseenter = () => li.style.transform = "scale(1.02)"; li.onmouseleave = () => li.style.transform = "scale(1)";
         li.onclick = () => { onSelect(comp); overlay.remove(); };
         const thumb = document.createElement('div'); thumb.style.cssText = "height:100px;background:#eee;display:flex;justify-content:center;align-items:center;";
-        if (comp.thumbnail) thumb.innerHTML = `<img src="../admin/${comp.thumbnail}" style="width:100%;height:100%;object-fit:contain;">`; else thumb.innerText = "No Image";
+        
+        // パス修正ロジック
+        const urlParts = window.location.pathname.split('/');
+        urlParts.pop(); 
+        const adminRootUrl = urlParts.join('/'); 
+        let finalThumbUrl = comp.thumbnail;
+        if (finalThumbUrl && !finalThumbUrl.startsWith('data:')) {
+             finalThumbUrl = adminRootUrl + '/' + finalThumbUrl;
+        }
+
+        if (comp.thumbnail) thumb.innerHTML = `<img src="${finalThumbUrl}" style="width:100%;height:100%;object-fit:contain;">`; else thumb.innerText = "No Image";
         const info = document.createElement('div'); info.style.padding = "8px"; info.style.fontSize = "13px"; info.innerHTML = `<strong>${comp.name}</strong>`;
         li.appendChild(thumb); li.appendChild(info); ul.appendChild(li);
     });

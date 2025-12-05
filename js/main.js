@@ -1,7 +1,9 @@
 // admin/js/main.js
 import { state, pushHistory } from './state.js';
+
 import { setupUILayer, setupToolbar, highlightElement, hideHighlight, showContextMenu, closeContextMenu, setupHelpButton } from './ui.js';
-import { initCustomStyleTag, renderCssEditor, applyCssFromData } from './css-editor.js'; 
+
+import { initCustomStyleTag, renderCssEditor, applyCssFromData, showCssSidebar } from './css-editor.js'; 
 import { showComponentSidebar, removeComponentSidebar, registerComponent, showComponentSelector } from './components.js';
 import { loadCssData, saveCssData } from './api.js';
 import { VIEW_MODES_CSS, COMMON_CSS } from './styles.js';
@@ -9,11 +11,11 @@ import { VIEW_MODES_CSS, COMMON_CSS } from './styles.js';
 // --- ヘルパー関数 ---
 function openCSSEditor(selector) {
     state.activeCssSelector = selector;
-    // ★CSSサイドバーが独立したため、コンポーネントサイドバーへのモード設定は不要
-    // state.currentSidebarMode = 'css';     
-    removeComponentSidebar();
     
-    // ★修正: 新しいCSSサイドバーを「編集モード」で開く
+    // ★修正: 閉じる処理を明示的に呼び出す（UI.jsの排他制御と同じ処理）
+    removeComponentSidebar();
+    removeHtmlSidebar(); // HTMLサイドバーも閉じる
+    
     showCssSidebar(selector);
 }
 
@@ -435,7 +437,15 @@ function showSelectorSelectMenu(target, x, y) {
         }
         
         // 編集メニュー
-        actions.push({ label: `✏️ 編集: ${labelText}`, handler: () => openCSSEditor('.' + cls) });
+       // 編集メニュー
+       actions.push({ 
+        label: `✏️ 編集: ${labelText}`, 
+        handler: () => {
+            // ★修正: 編集画面を開く前に、他のサイドバーを閉じる処理を安全のために追加
+            removeComponentSidebar(); 
+            showCssSidebar('.' + cls); 
+        }
+    });
 
         // ★追加: 削除 (ツールで作ったCSSのみ)
         if (isCustom) {
