@@ -105,114 +105,120 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupHoverEffects();
     highlightBrokenImages();
 
-    // 3. 保存時の処理（修正: CSSをHTMLに埋め込んで保存する）
+// 3. 保存時の処理（修正: CSSをHTMLに埋め込んで保存する + 不要タグ削除）
+window.saveContent = function() {
 
-    window.saveContent = function() {
+    // 1. 保存前に一時的なスタイル（body縮小用など）をDOMから除去
+    if (tempScaleStyle) tempScaleStyle.remove();
 
-        // 1. 保存前に一時的なスタイル（body縮小用など）をDOMから除去
-        // これを先にやっておかないと、クローン作成時にstyle属性などが残る場合があります
-        if (tempScaleStyle) tempScaleStyle.remove();
-    
-        // 2. bodyやhtmlについた編集用のクラスやスタイルを一時的にクリーンアップ
-        document.body.classList.remove('sidebar-open');
-        document.documentElement.style.removeProperty('overflow');
-        document.documentElement.style.removeProperty('background-color');
-        document.body.style.removeProperty('transform');
-        document.body.style.removeProperty('transform-origin');
-        document.body.style.removeProperty('width');
-    
-        // --- CSS生成ロジックの修正 ---
-        let cssText = "";
-        if (state.cssData) {
-            Object.keys(state.cssData).forEach(clsKey => {
-                const item = state.cssData[clsKey];
-                if (item && item.css && item.css.trim() !== "") {
-                    let selector = clsKey;
-                    
-                    // ★修正箇所: cls_ で始まるものは確実にクラスなのでドットをつける
-                    if (selector.startsWith('cls_')) {
-                        selector = '.' + selector;
-                    } 
-                    // すでにドットやシャープがある場合はそのまま
-                    else if (selector.startsWith('.') || selector.startsWith('#')) {
-                        selector = selector;
-                    }
-                    // 単純な英数字のみ（div, body, h1など）はタグとみなす
-                    else if (/^[a-zA-Z0-9]+$/i.test(selector)) {
-                        selector = selector;
-                    }
-                    // それ以外（複合クラスなど）は安全策でドットをつける
-                    else {
-                        selector = '.' + selector;
-                    }
-                    
-                    cssText += `${selector} { ${item.css} }\n`;
+    // 2. bodyやhtmlについた編集用のクラスやスタイルを一時的にクリーンアップ
+    document.body.classList.remove('sidebar-open');
+    document.documentElement.style.removeProperty('overflow');
+    document.documentElement.style.removeProperty('background-color');
+    document.body.style.removeProperty('transform');
+    document.body.style.removeProperty('transform-origin');
+    document.body.style.removeProperty('width');
+
+    // --- CSS生成ロジック ---
+    let cssText = "";
+    if (state.cssData) {
+        Object.keys(state.cssData).forEach(clsKey => {
+            const item = state.cssData[clsKey];
+            if (item && item.css && item.css.trim() !== "") {
+                let selector = clsKey;
+                
+                if (selector.startsWith('cls_')) {
+                    selector = '.' + selector;
+                } 
+                else if (selector.startsWith('.') || selector.startsWith('#')) {
+                    selector = selector;
                 }
-            });
-        }
-    
-        // 3. HTMLをクローン
-        const clone = document.documentElement.cloneNode(true);
-    
-        // クローン側の body/html も念入りに掃除
-        const cloneBody = clone.querySelector('body');
-        if (cloneBody) {
-            cloneBody.classList.remove('sidebar-open');
-            // style属性に残った transform などを削除
-            cloneBody.style.removeProperty('transform');
-            cloneBody.style.removeProperty('transform-origin');
-            cloneBody.style.removeProperty('width');
-            cloneBody.style.removeProperty('margin-left'); 
-            // 編集ハイライトの残骸があれば削除
-            cloneBody.style.outline = "";
-        }
-        
-        // クローン内の editor-temp-scale-style をIDで探して確実に削除
-        const tempStyleClone = clone.querySelector('#editor-temp-scale-style');
-        if (tempStyleClone) tempStyleClone.remove();
-    
-        // 生成したCSSテキストをクローンのstyleタグに注入
-        let editorStyle = clone.querySelector('#editor-custom-css');
-        if (!editorStyle && cssText) {
-            editorStyle = document.createElement('style');
-            editorStyle.id = 'editor-custom-css';
-            const head = clone.querySelector('head') || clone.querySelector('body');
-            head.appendChild(editorStyle);
-        }
-        
-        if (editorStyle) {
-            editorStyle.textContent = cssText;
-        }
-        
-        // エディタ用UIを削除（ただし、CSSデータが入った styleタグ は消さないように除外する）
-        const editorElements = clone.querySelectorAll('[id^="editor-"]');
-        editorElements.forEach(el => {
-            if (el.id !== 'editor-custom-css') {
-                el.remove();
+                else if (/^[a-zA-Z0-9]+$/i.test(selector)) {
+                    selector = selector;
+                }
+                else {
+                    selector = '.' + selector;
+                }
+                
+                cssText += `${selector} { ${item.css} }\n`;
             }
         });
+    }
+
+    // 3. HTMLをクローン
+    const clone = document.documentElement.cloneNode(true);
+
+    // クローン側の body/html も念入りに掃除
+    const cloneBody = clone.querySelector('body');
+    if (cloneBody) {
+        cloneBody.classList.remove('sidebar-open');
+        cloneBody.style.removeProperty('transform');
+        cloneBody.style.removeProperty('transform-origin');
+        cloneBody.style.removeProperty('width');
+        cloneBody.style.removeProperty('margin-left'); 
+        cloneBody.style.outline = "";
+    }
     
-        const contextMenus = clone.querySelectorAll('.editor-context-menu');
-        contextMenus.forEach(el => el.remove());
+    // クローン内の editor-temp-scale-style をIDで探して確実に削除
+    const tempStyleClone = clone.querySelector('#editor-temp-scale-style');
+    if (tempStyleClone) tempStyleClone.remove();
+
+    // 生成したCSSテキストをクローンのstyleタグに注入
+    let editorStyle = clone.querySelector('#editor-custom-css');
+    if (!editorStyle && cssText) {
+        editorStyle = document.createElement('style');
+        editorStyle.id = 'editor-custom-css';
+        const head = clone.querySelector('head') || clone.querySelector('body');
+        head.appendChild(editorStyle);
+    }
     
-        // 注入されたJSスクリプトの削除
-        const scripts = clone.querySelectorAll('script');
-        scripts.forEach(s => {
-            if (s.src.includes('editor.js') || s.src.includes('html2canvas') || s.src.includes('admin/js/')) {
-                s.remove();
-            }
-        });
+    if (editorStyle) {
+        editorStyle.textContent = cssText;
+    }
     
-        // --- 4. 処理が終わったら、編集画面の表示を元に戻す ---
-        if (tempScaleStyle && document.head) {
-            document.head.appendChild(tempScaleStyle);
-            // サイドバーが開いていたならクラスを戻すなどの処理が必要ですが、
-            // 画面リロードが入るならそのままでも構いません。
-            // 気になる場合は window.editorAPI.setViewMode('pc'); をここで呼ぶと確実です。
+    // エディタ用UIを削除
+    const editorElements = clone.querySelectorAll('[id^="editor-"]');
+    editorElements.forEach(el => {
+        if (el.id !== 'editor-custom-css') {
+            el.remove();
         }
-    
-        return '<!DOCTYPE html>\n' + clone.outerHTML;
-    };
+    });
+
+    const contextMenus = clone.querySelectorAll('.editor-context-menu');
+    contextMenus.forEach(el => el.remove());
+
+    // ★★★ 修正ポイント: スクリプト除去ロジック (増殖バグ対策) ★★★
+    const scripts = clone.querySelectorAll('script');
+    scripts.forEach(s => {
+        const src = s.src || "";
+
+        // A. エディタ自身のスクリプトを削除
+        if (src.includes('editor.js') || src.includes('html2canvas') || src.includes('admin/js/')) {
+            s.remove();
+            return;
+        }
+
+        // B. 自動増殖するトラッキング系スクリプトを削除
+        // (これらは元の埋め込みコードから毎回生成されるため、保存時は消して良い)
+        if (
+            src.includes('googletagmanager.com/gtm.js') || 
+            src.includes('googletagmanager.com/gtag/js') || 
+            src.includes('www.clarity.ms/tag/') ||
+            src.includes('connect.facebook.net') ||
+            src.includes('google-analytics.com/analytics.js') ||
+            src.includes('doubleclick.net')
+        ) {
+            s.remove();
+        }
+    });
+
+    // --- 4. 処理が終わったら、編集画面の表示を元に戻す ---
+    if (tempScaleStyle && document.head) {
+        document.head.appendChild(tempScaleStyle);
+    }
+
+    return '<!DOCTYPE html>\n' + clone.outerHTML;
+};
 
     // --- イベントリスナー (モード判定を削除して常時有効化) ---
     document.addEventListener('mousemove', (e) => {
