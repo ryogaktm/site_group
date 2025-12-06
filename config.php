@@ -9,6 +9,8 @@
 $base_dir = realpath(__DIR__ . '/..');
 $my_folder = basename(__DIR__);
 $components_file = __DIR__ . '/components.json'; // コンポーネント保存用ファイル
+$external_css_dir = $base_dir . '/rk_asset';
+$external_css_file = $external_css_dir . '/css.css';
 
 // 絶対パス(/から始まるリンク)の前に付与するプレフィックス
 // 例: "../" にすると "/css/style.css" が "../css/style.css" になります

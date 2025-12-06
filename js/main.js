@@ -5,7 +5,9 @@ import { setupUILayer, setupToolbar, highlightElement, hideHighlight, showContex
 
 import { initCustomStyleTag, renderCssEditor, applyCssFromData, showCssSidebar } from './css-editor.js'; 
 import { showComponentSidebar, removeComponentSidebar, registerComponent, showComponentSelector } from './components.js';
-import { loadCssData, saveCssData } from './api.js';
+
+import { loadCssData, saveCssData, saveExternalCss } from './api.js'; 
+
 import { VIEW_MODES_CSS, COMMON_CSS } from './styles.js';
 
 // --- ヘルパー関数 ---
@@ -105,13 +107,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupHoverEffects();
     highlightBrokenImages();
 
-// 3. 保存時の処理（修正: CSSをHTMLに埋め込んで保存する + 不要タグ削除）
+
+// 3. 保存時の処理（外部CSSファイル生成版）
 window.saveContent = function() {
 
-    // 1. 保存前に一時的なスタイル（body縮小用など）をDOMから除去
+    // 1. スタイル除去
     if (tempScaleStyle) tempScaleStyle.remove();
 
-    // 2. bodyやhtmlについた編集用のクラスやスタイルを一時的にクリーンアップ
+    // 2. クリーンアップ
     document.body.classList.remove('sidebar-open');
     document.documentElement.style.removeProperty('overflow');
     document.documentElement.style.removeProperty('background-color');
@@ -119,36 +122,30 @@ window.saveContent = function() {
     document.body.style.removeProperty('transform-origin');
     document.body.style.removeProperty('width');
 
-    // --- CSS生成ロジック ---
+    // --- CSS生成 ---
     let cssText = "";
     if (state.cssData) {
         Object.keys(state.cssData).forEach(clsKey => {
             const item = state.cssData[clsKey];
             if (item && item.css && item.css.trim() !== "") {
                 let selector = clsKey;
-                
-                if (selector.startsWith('cls_')) {
-                    selector = '.' + selector;
-                } 
-                else if (selector.startsWith('.') || selector.startsWith('#')) {
-                    selector = selector;
-                }
-                else if (/^[a-zA-Z0-9]+$/i.test(selector)) {
-                    selector = selector;
-                }
-                else {
-                    selector = '.' + selector;
-                }
+                if (selector.startsWith('cls_')) selector = '.' + selector;
+                else if (selector.startsWith('.') || selector.startsWith('#')) selector = selector;
+                else if (/^[a-zA-Z0-9]+$/i.test(selector)) selector = selector;
+                else selector = '.' + selector;
                 
                 cssText += `${selector} { ${item.css} }\n`;
             }
         });
     }
 
+    // ★★★ 外部CSSとして保存 (非同期) ★★★
+    saveExternalCss(cssText);
+
     // 3. HTMLをクローン
     const clone = document.documentElement.cloneNode(true);
 
-    // クローン側の body/html も念入りに掃除
+    // クローン側の掃除
     const cloneBody = clone.querySelector('body');
     if (cloneBody) {
         cloneBody.classList.remove('sidebar-open');
@@ -159,47 +156,54 @@ window.saveContent = function() {
         cloneBody.style.outline = "";
     }
     
-    // クローン内の editor-temp-scale-style をIDで探して確実に削除
     const tempStyleClone = clone.querySelector('#editor-temp-scale-style');
     if (tempStyleClone) tempStyleClone.remove();
 
-    // 生成したCSSテキストをクローンのstyleタグに注入
-    let editorStyle = clone.querySelector('#editor-custom-css');
-    if (!editorStyle && cssText) {
-        editorStyle = document.createElement('style');
-        editorStyle.id = 'editor-custom-css';
-        const head = clone.querySelector('head') || clone.querySelector('body');
-        head.appendChild(editorStyle);
-    }
+    // ★★★ 修正: インラインスタイルは削除し、リンクタグを追加 ★★★
     
-    if (editorStyle) {
-        editorStyle.textContent = cssText;
-    }
+    // 1. インラインスタイル削除
+    const inlineStyle = clone.querySelector('#editor-custom-css');
+    if (inlineStyle) inlineStyle.remove();
+
+    // 2. リンクタグ追加 (存在しなければ)
+    // index.php から渡されたパスを使用
+    const cssPath = window.rk_css_path || 'rk_asset/css.css';
     
-    // エディタ用UIを削除
-    const editorElements = clone.querySelectorAll('[id^="editor-"]');
-    editorElements.forEach(el => {
-        if (el.id !== 'editor-custom-css') {
-            el.remove();
-        }
+    // 既にリンクがあるかチェック
+    let hasLink = false;
+    const links = clone.querySelectorAll('link[rel="stylesheet"]');
+    links.forEach(l => {
+        if (l.getAttribute('href') && l.getAttribute('href').endsWith('rk_asset/css.css')) hasLink = true;
     });
+
+    if (!hasLink) {
+        const linkTag = document.createElement('link');
+        linkTag.rel = "stylesheet";
+        linkTag.href = cssPath;
+        const head = clone.querySelector('head') || clone.querySelector('body');
+        head.appendChild(linkTag);
+    }
+    
+    // エディタ用UI削除
+    const editorElements = clone.querySelectorAll('[id^="editor-"]');
+    editorElements.forEach(el => el.remove());
 
     const contextMenus = clone.querySelectorAll('.editor-context-menu');
     contextMenus.forEach(el => el.remove());
 
-    // ★★★ 修正ポイント: スクリプト除去ロジック (増殖バグ対策) ★★★
+    // 不要スクリプト削除
     const scripts = clone.querySelectorAll('script');
     scripts.forEach(s => {
         const src = s.src || "";
-
-        // A. エディタ自身のスクリプトを削除
         if (src.includes('editor.js') || src.includes('html2canvas') || src.includes('admin/js/')) {
             s.remove();
             return;
         }
-
-        // B. 自動増殖するトラッキング系スクリプトを削除
-        // (これらは元の埋め込みコードから毎回生成されるため、保存時は消して良い)
+        // window.rk_css_path 設定用スクリプトも削除 (HTMLに残さない)
+        if (s.innerText && s.innerText.includes('window.rk_css_path')) {
+            s.remove();
+            return;
+        }
         if (
             src.includes('googletagmanager.com/gtm.js') || 
             src.includes('googletagmanager.com/gtag/js') || 
@@ -212,7 +216,7 @@ window.saveContent = function() {
         }
     });
 
-    // --- 4. 処理が終わったら、編集画面の表示を元に戻す ---
+    // 画面復帰
     if (tempScaleStyle && document.head) {
         document.head.appendChild(tempScaleStyle);
     }

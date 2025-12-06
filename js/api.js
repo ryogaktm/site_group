@@ -87,6 +87,23 @@ export async function saveComponentImage(id, base64_data) {
     }
 }
 
+// 外部CSSファイル保存
+export async function saveExternalCss(cssText) {
+    const apiUrl = window.location.pathname + '?action=save_external_css';
+    try {
+        const res = await fetch(apiUrl, { 
+            method: 'POST', 
+            headers: {'Content-Type': 'application/json'}, 
+            body: JSON.stringify({ css: cssText }) 
+        });
+        
+        if (!res.ok) throw new Error(res.statusText);
+        console.log("外部CSSファイルを更新しました");
+    } catch (e) { 
+        console.error("外部CSS保存エラー:", e);
+    }
+}
+
 export async function captureElement(element) {
     if (typeof html2canvas === 'undefined') return null;
     try {

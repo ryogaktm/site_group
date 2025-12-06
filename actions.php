@@ -16,8 +16,10 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // 注入スクリプトとbaseタグ除去
     $html = preg_replace('/<script[^>]*src="[^"]*html2canvas[^"]*"[^>]*><\/script>/', '', $html);
     $html = preg_replace('/<script[^>]*src="[^"]*editor\.js"[^>]*><\/script>/', '', $html);
-    $html = preg_replace('/<script[^>]*src="[^"]*admin\/js\/main\.js"[^>]*><\/script>/', '', $html); // ★追加
-    $html = preg_replace('/<script[^>]*type="module"[^>]*src="[^"]*js\/main\.js"[^>]*><\/script>/', '', $html); // ★追加(念のため)
+    $html = preg_replace('/<script[^>]*src="[^"]*admin\/js\/main\.js"[^>]*><\/script>/', '', $html);
+    $html = preg_replace('/<script[^>]*type="module"[^>]*src="[^"]*js\/main\.js"[^>]*><\/script>/', '', $html);
+
+    $html = preg_replace('/<script>window\.rk_css_path = .*?<\/script>/', '', $html);
     $html = preg_replace('/<base[^>]*>/i', '', $html);
 
     $draft_path = "$base_dir/$path.draft";
@@ -39,6 +41,40 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
+// ★追加: 外部CSS保存 (スマート更新機能付き)
+if ($action === 'save_external_css' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $input = json_decode(file_get_contents('php://input'), true);
+    $new_css = $input['css'] ?? '';
+
+    // ディレクトリ作成
+    if (!is_dir($external_css_dir)) {
+        mkdir($external_css_dir, 0777, true);
+    }
+
+    $header_content = "@charset \"UTF-8\";\n\n/* 既存CSSを上書き */\n/* ここに記述したCSSは自動生成で消えません */\n\n\n";
+    $delimiter = "/* 登録済CSS */";
+
+    // 既存ファイルがある場合は、前半部分（手動編集エリア）を保持する
+    if (file_exists($external_css_file)) {
+        $current_content = file_get_contents($external_css_file);
+        $parts = explode($delimiter, $current_content);
+        if (count($parts) > 0) {
+            $header_content = $parts[0]; // 区切り文字より前をキープ
+        }
+    }
+
+    // 新しい内容を結合
+    $final_content = $header_content . $delimiter . "\n" . $new_css;
+
+    if (file_put_contents($external_css_file, $final_content) !== false) {
+        @chmod($external_css_file, 0666);
+        echo json_encode(['msg' => 'CSSファイルを更新しました']);
+    } else {
+        header('HTTP/1.1 500 Internal Server Error');
+        echo json_encode(['msg' => 'CSSファイルの書き込みに失敗しました']);
+    }
+    exit;
+}
 // 2. 統合 (本番反映)
 if ($action === 'merge' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $path = $_GET['file'];

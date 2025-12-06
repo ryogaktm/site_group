@@ -42,7 +42,7 @@ if ($action === 'view') {
         // 3. 階層の深さを計算（要素数 - 1 がディレクトリの深さ）
         // 例: ["index.html"] (1個) -> 1 - 1 = 0 (ルート)
         // 例: ["en", "index.html"] (2個) -> 2 - 1 = 1 (1階層下)
-        $depth = count($path_parts) - 2;
+        $depth = count($path_parts) - 1;
 
         // 4. プレフィックスの決定
         if ($depth <= 0) {
@@ -59,7 +59,6 @@ if ($action === 'view') {
         $pattern = '/(href|src|srcset)\s*=\s*(["\'])\/(?!\/)/i';
         $replacement = '$1=$2' . $auto_prefix;
         $content = preg_replace($pattern, $replacement, $content);
-
         // ------------------------------------
 
         $dir_path = dirname($file);
@@ -73,15 +72,20 @@ if ($action === 'view') {
         $js_path = $current_dir . '/js/main.js';
         $editor_js_url = "$protocol://$host$js_path";
         $html2canvas_url = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+
         // Baseタグ注入
         if (stripos($content, '<head') !== false) {
             $content = preg_replace('/(<head[^>]*>)/i', '$1' . "\n<base href=\"$base_href\">", $content, 1);
         } else {
             $content = "<base href=\"$base_href\">" . $content;
         }
+
+        // ★追加: CSSファイルの相対パスをJSに渡す
+        $css_rel_path = $auto_prefix . 'rk_asset/css.css';
+
         // Script注入
-        // ★ type="module" を忘れずにつけてください
-        $script_tags = "<script src=\"$html2canvas_url\"></script>\n<script src=\"$editor_js_url\" type=\"module\"></script>";
+        $script_tags = "<script>window.rk_css_path = '$css_rel_path';</script>\n";
+        $script_tags .= "<script src=\"$html2canvas_url\"></script>\n<script src=\"$editor_js_url\" type=\"module\"></script>";
 
         if (strpos($content, '</body>') !== false) {
             $content = str_replace('</body>', $script_tags . '</body>', $content);
